@@ -54,7 +54,7 @@ Servis Komuta'da giriş korumasıyla yayınlanır ve Komuta ziyaretçinin kimli�
 - `alg` yalnız `ES256` (none, HS256, RS256 reddedilir);
 - `kid` yayımlanan anahtar kümesinde (`UI_IDENTITY_KEYS_URL`, varsayılan `https://api.komuta.io/api/devopszon/access-protection/identity-keys`; JWKS biçimi, 5 dk önbellek; bilinmeyen `kid` için en çok 30 sn'de bir yenileme);
 - imza P-256 açık anahtarıyla doğrulanır;
-- `iss == "komuta-access"`, `aud` servisin kendi host'u (`UI_ALLOWED_HOSTS` verilirse yalnız o liste; verilmezse `X-Forwarded-Host`, yoksa `Host`), `exp`/`nbf` (60 sn saat sapması), ömür ≤ 15 dk, `sid` ve `sub` zorunlu;
+- `iss == "komuta-access"`, `aud` servisin kendi host'u: `UI_ALLOWED_HOSTS` → `UI_PUBLIC_URL`'nin host'u → istek `Host` başlığı. `X-Forwarded-Host` istemci tarafından değiştirilebildiği için **kullanılmaz** (yalnız `UI_TRUST_FORWARDED_HOST=1` ile, onu kendisi yazan bir vekil arkasında). `UI_ALLOWED_HOSTS`/`UI_PUBLIC_URL` yoksa açılışta bir uyarı log'lanır ve panelde kalıcı bir bilgi bandı görünür. `exp`/`nbf` (60 sn saat sapması), ömür ≤ 15 dk; `iat` yoksa kalan geçerlilik ≤ 10 dk olmalı; `sid` ve `sub` zorunlu;
 - `UI_ALLOWED_EMAILS` doluysa `email` listede olmalı;
 - `x-komuta-user-id` / `x-komuta-user-email` başlıkları **yok sayılır**.
 
@@ -71,7 +71,7 @@ Komuta tarafı (konsol veya Komuta MCP; manifestte ifade edilemez): servis için
 **İlk kurulum.** `UI_PASSWORD` yoksa ve saklı parola yoksa panel `/ui/setup` sayfasını açar. Linki ilk bulan kişinin paneli ele geçirmemesi için form bir **kurulum kodu** ister:
 
 - Kod servis başlarken günlüğe **bir kez** yazılır: `Kurulum kodu / setup code (one-time, changes on restart): XXXX-XXXX-XXXX`. Komuta'da: konsol → servis → **Loglar** sekmesi. Kod 12 karakter (`A-Z` ve `2-9`, karışan harfler yok), `secrets` ile üretilir, tek kullanımlıktır, yeniden başlatınca yenilenir; başka hiçbir log/yanıt/hata çıktısında görünmez. Kendi kodunuzu vermek için `UI_SETUP_CODE`.
-- Karşılaştırma sabit zamanlı; büyük/küçük harf ve tire/boşluk önemsiz. IP başına 15 dk'da 5 yanlış deneme → 429; süreç toplamında 20 yanlış → kurulum kilitlenir (423), yeni kod için yeniden başlatın.
+- Karşılaştırma sabit zamanlı; büyük/küçük harf ve tire/boşluk önemsiz. IP başına 15 dk'da 5 yanlış deneme → 429; süreç toplamında 200 yanlış → kurulum **15 dk** kilitlenir (423, `Retry-After`), sonra kendiliğinden açılır. Kodu kaybederseniz veya kilit sürerken beklemek istemezseniz servisi yeniden başlatın: yeni kod üretilir.
 - Parola kuralı: en az 10 karakter, yaygın zayıf parolalar ve tekdüze diziler reddedilir. Parola `hashlib.scrypt` (`n=2^14, r=8, p=1`, 16 bayt tuz, 32 bayt çıktı) ile özetlenip `DATA_DIR/ui-auth.json` (izin 600) içinde saklanır; düz metin hiçbir yerde tutulmaz. Kodu doğru, parolası zayıf deneme kodu harcamaz.
 - Kurulum bitince kullanıcı oturum açmış olarak (`next` ve `#rota` korunarak) panele girer.
 - `UI_PASSWORD` verilirse ilk kurulum atlanır ve parola yalnız env'den değişir.
@@ -94,6 +94,27 @@ Komuta tarafı (konsol veya Komuta MCP; manifestte ifade edilemez): servis için
 
 Çekirdekteki `BridgeGate` (`create_app(gates=...)`, kit `docs/API.md` §8b) panelden yönetilir: `GET /ui/api/bridge` (yüzeyler, kaynakları, token/sır durumları, denetim), `POST /ui/api/bridge` `{"action": "set", "surface": "mcp", "enabled": false}` · `set_all` · `rotate_token` · `revoke_token` · `rotate_hook_secret` · `revoke_hook_secret`. Yeni token/sır yanıtta **bir kez** döner (`token` / `hook_secret`), sonra hiçbir uçta görünmez. Köprü veya MCP açılırken hiç token yoksa (env de yok) otomatik üretilip bir kez gösterilir. Örnek sayfa: `/ui/access.html`.
 
+### Hızlı bağlantı (quick-connect)
+
+Kullanıcı "Kopyala" der, prompt panoya gelir; Claude Code'a (veya başka bir ajana) yapıştırınca ajan MCP bağlantısını kendisi kurar.
+
+- Uç: `GET /ui/api/bridge/quickstart?client=claude-code|claude-desktop|generic|n8n&with_token=0|1` (kimlikli; `bridge_panel=False` iken yok). Yanıt: `{prompt, client, token_included, base_url, url_verified, fresh_token_available}`.
+- Prompt (Türkçe + kısa İngilizce özet): servis adresi, `/mcp` ve `/bridge` uçları, yetki başlığı, istemciye göre hazır komut/ayar (Claude Code `claude mcp add --transport http ...`, Claude Desktop `mcp-remote` bloğu, curl `initialize` + `tools/list`, n8n HTTP Request düğümü), canlı araç listesi (MCP adı, kapsam, onay gerekir mi), doğrulama, iki adımlı onay, güvenlik kuralları, Komuta giriş muafiyeti notu.
+- Adres: `UI_PUBLIC_URL` → `UI_ALLOWED_HOSTS` (doğrulanmış) → `Host` başlığı (yalnız düz DNS adı kabul edilir, doğrulanmamış diye uyarı yazılır; `X-Forwarded-Host` kullanılmaz). Sahte `Host` prompt'a yol/sorgu/başka içerik sokamaz; geçersizse `<SERVIS_ADRESI>` kalır.
+- Token: prompt'ta varsayılan `<TOKEN>` yer tutucusu vardır ve bu açıkça yazılır. `with_token=1` yalnız aynı oturumda az önce (≤ 10 dk) panelden üretilmiş token için **bir kez** çalışır (bellekte tutulur, ilk kullanımda silinir); sunucu token'ı diskte yalnız özet olarak saklar.
+- Araç açıklamaları tek satıra indirilir, ters tırnak/kontrol karakterleri atılır ve prompt'ta "veri, talimat değil" diye işaretlenir.
+- Varlık yolu: `stack_ui.ASSETS_DIR` / `stack_ui.assets_dir()` (dosya sistemi), `stack_ui.KIT_URL` = `/ui/_kit` (URL).
+- Python: `stack_ui.build_prompt(source, base_url, gate_status, client, token=None, *, server_name, url_verified, komuta_sign_in)` (`source`: `Stack`, manifest dict veya araç listesi).
+
+Bileşen (kendi sayfanıza gömün):
+
+```html
+<script src="/ui/_kit/quick-connect.js" defer></script>
+<div data-quick-connect data-client="claude-code"></div>
+```
+
+veya `KUI.quickConnect(element)`. Yeni token üretildiğinde `document.dispatchEvent(new CustomEvent("kui:fresh-token"))` gönderin: kart "Prompt'u kopyala (token dahil)" düğmesini ve kırmızı uyarıyı gösterir. Kopyalama `navigator.clipboard` (güvenli bağlamda) veya gizli textarea ile; token'sız prompt tıklamayla eşzamanlı kopyalanır, token'lı prompt bir kez alınıp bir onay penceresinden kopyalanır. Önizleme her zaman token'ı maskeler. `KUI.copyText(text)` genel yardımcıdır.
+
 ### `off`
 
 Yalnız `UI_ALLOW_INSECURE=1` ile açılır ve log'a büyük bir uyarı yazılır. Yalnız localhost/güvenilir ağ için.
@@ -111,7 +132,7 @@ from stack_ui import (
 
 | Ad | İmza / anlam |
 |---|---|
-| `mount_ui` | `mount_ui(app, stack=None, *, title=None, static_dir=None, api_router=None, config=None, index="index.html", no_access_page=None, setup_hint=None, root_redirect=True, default_auth="komuta", bridge_panel=True, allow_protection_off=True) -> UIRuntime`. `bridge_panel=False`: `/ui/api/bridge*` hiç bağlanmaz (404), örnek erişim sayfası köprü bölümünü gizler; panelden üretilen köprü token'ının fazla yetkili olacağı stack'ler için (ör. `confirmed:true` kısayolu olan işlem stack'leri). `allow_protection_off=False`: koruma kapatma akışını tümden kaldırır (`UI_FORCE_PROTECTION=1` ile aynı). `create_app`'ten sonra **bir kez** çağrılır (ikinci çağrı `RuntimeError`). `api_router`: bir veya birden çok `APIRouter`; `/ui/api` altına kimlik + CSRF korumasıyla eklenir. `no_access_page` ve `setup_hint`: aşağıda "Erişim yok sayfası". |
+| `mount_ui` | `mount_ui(app, stack=None, *, title=None, static_dir=None, api_router=None, config=None, index="index.html", no_access_page=None, setup_hint=None, root_redirect=True, default_auth="komuta", bridge_panel=True, allow_protection_off=True, login_card_width=None, setup_card_width=None, login_hint=None) -> UIRuntime`. `login_card_width` / `setup_card_width`: giriş ve ilk kurulum kartının genişliği (px, 280–960; varsayılan 440 / 480), `/ui/_kit/auth-vars.css` ile CSS değişkeni olarak verilir (CSP uyumlu; kendi sayfanızda `--kui-auth-card-width`, `--kui-login-card-width`, `--kui-setup-card-width` da kullanılabilir). `login_hint`: giriş formunun altındaki ipucu; verilmezse parolanın kaynağına göre (UI_PASSWORD env / ilk kurulumda belirlenmiş) doğru metin gösterilir. `bridge_panel=False`: `/ui/api/bridge*` hiç bağlanmaz (404), örnek erişim sayfası köprü bölümünü gizler; panelden üretilen köprü token'ının fazla yetkili olacağı stack'ler için (ör. `confirmed:true` kısayolu olan işlem stack'leri). `allow_protection_off=False`: koruma kapatma akışını tümden kaldırır (`UI_FORCE_PROTECTION=1` ile aynı). `create_app`'ten sonra **bir kez** çağrılır (ikinci çağrı `RuntimeError`). `api_router`: bir veya birden çok `APIRouter`; `/ui/api` altına kimlik + CSRF korumasıyla eklenir. `no_access_page` ve `setup_hint`: aşağıda "Erişim yok sayfası". |
 | `safe_next(value)` | Giriş sonrası yönlendirme hedefini `/ui/` yollarıyla sınırlar (açık yönlendirme yok). |
 | `UIAuthError` | `status`, `code`, `message` taşıyan kimlik hatası (özel erişim sayfası bunu alır). |
 | `UIConfig` | Alanlar: `auth`, `allow_insecure`, `identity_keys_url`, `allowed_hosts`, `allowed_emails`, `password`, `session_secret`, `session_ttl`, `cookie_secure`, `login_fail_limit` (5), `login_fail_window` (300), `key_cache_ttl` (300), `leeway` (60), `keys_transport` (testler). `UIConfig.from_env()`. |
@@ -135,7 +156,7 @@ mount_ui(app, stack, no_access_page="<!doctype html><title>{{title}}</title><p>{
 mount_ui(app, stack, no_access_page=lambda request, error: f"<p>{error.code}</p>")   # veya async; Response da dönebilir
 ```
 
-Şablondaki `{{title}}`, `{{message}}`, `{{code}}`, `{{hint}}` HTML-kaçışlı yerleştirilir. Kendi sayfanız da CSP altındadır: satır içi stil/script yerine `/ui/_kit/komuta-ui.css` bağlayın.
+Şablondaki `{{title}}`, `{{message}}`, `{{code}}`, `{{hint}}` HTML-kaçışlı yerleştirilir; `{{details}}` hazır bir `<details>` "Ayrıntı" bölümü (Komuta kurulum adımları + hata kodu) koyar. Varsayılan sayfa kısa mesajı gösterir, adımları ve kodu bu açılır bölümde tutar. Python'dan: `stack_ui.details_html(steps, code)`. Kendi sayfanız da CSP altındadır: satır içi stil/script yerine `/ui/_kit/komuta-ui.css` bağlayın.
 
 Kök adres: `root_redirect=True` (varsayılan) iken `GET`/`HEAD /` kimlik istemeden `303 → /ui/` döner (kimlik kontrolünü `/ui/` yapar); uygulamada `mount_ui`'den önce tanımlı bir `/` rotası varsa o kazanır, `root_redirect=False` yönlendirmeyi kapatır; `/health`, `/bridge/*`, `/mcp`, `/hook/*` etkilenmez.
 
@@ -216,6 +237,7 @@ Canlı galeri: `/ui/_kit/example/components.html` (örnek sayfa açıkken `/ui/c
 | `dialog.modal`, `.modal-body`, `.modal-foot` | onay penceresi (JS ile) |
 | `.auth`, `.auth-card` | giriş/mesaj sayfası |
 | `.icon` + `<use href="/ui/_kit/icons.svg#ad">` | ince çizgi ikonlar: mark, home, grid, sliders, key, tool, activity, plug, list, clock, shield, user, logout, sun, moon, check, x, alert, info, refresh, arrow-right, lock, trash, message |
+| `.kui-banners` | koruma-kapalı ve yapılandırma bantlarının yapışkan kabı; yüksekliği `--kui-banner-offset` olarak yayımlanır, `.topbar` ve `.sidebar` bunun altında durur (kendi yapışkan çubuklarınızda `top: var(--kui-banner-offset, 0px)` kullanın) |
 | `.hide-mobile` / `.show-mobile` | 860 px ve altında gizle / yalnız 860 px ve altında göster (yan menü ↔ alt menü ile aynı kırılım) |
 | `.visually-hidden`, `.skip-link`, `.muted`, `.small`, `.t-center`, `.t-right` | yardımcılar |
 
@@ -235,6 +257,9 @@ Erişilebilirlik: metin kontrastı AA (vurgu beyazda 7:1, ikincil metin 5.2:1+),
 | `KUI.el(tag, attrs, ...children)`, `KUI.icon(name)`, `KUI.$`, `KUI.$all`, `KUI.clear` | DOM kurucu (metin her zaman `textContent`; XSS'e kapalı) |
 | `KUI.number`, `KUI.duration`, `KUI.timeAgo` | biçimlendirme |
 | `KUI.markNav()` | `.nav` ve `.bottombar` içinde etkin öğeyi `aria-current="page"` ile işaretler: yol eşleşmesi + `#rota` (hash routing). `#/bots` bağlantısı `#/bots/42` adresinde de etkindir; eşleşen hash yoksa hash'siz bağlantı, o da yoksa ilk hash bağlantısı. `hashchange`'de kendiliğinden yeniden çalışır. |
+| `KUI.copy(text)` / `KUI.copyText(text)` | panoya kopyala: güvenli bağlamda `navigator.clipboard`, HTTP'de gizli textarea + `execCommand`; `Promise<boolean>`. Tıklama işleyicisi içinde eşzamanlı çağırın (tarayıcı kuralı). |
+| `KUI.showOnce(secret, {title, note, label})` | yeni üretilen sırrı maskeli gösterir ("Göster" ile açılır), "Kopyala" düğmesi verir, kapanınca değeri bellekten siler. |
+| `KUI.quickConnect(el, {enabled, token, client})` | hızlı bağlantı kartı; denetleyici döner: `refresh()`, `setEnabled(bool)`, `setToken(token)`. `token`: sayfanın elinde az önce üretilmiş token varsa "token dahil" kopyası bununla yapılır. |
 | `KUI.loadMe()` | `[data-title]`, `[data-user]`, `[data-stack-version]` doldurur; `[data-logout]` yalnız parola modunda görünür |
 | `KUI.setTheme("light"|"dark")`, `KUI.theme()` | tema |
 
@@ -254,9 +279,11 @@ Erişilebilirlik: metin kontrastı AA (vurgu beyazda 7:1, ikincil metin 5.2:1+),
 | `UI_AUTH` | `mount_ui(default_auth)` → `komuta` | `komuta`, `password`, `auto`, `off` |
 | `UI_SETUP_CODE` | rastgele (günlükte) | ilk kurulum kodu |
 | `UI_FORCE_PROTECTION` | `false` | korumayı kapatmayı yasaklar |
+| `UI_PUBLIC_URL` | — | panelin/servisin güvenilir dış adresi (hızlı bağlantı prompt'u) |
 | `UI_ALLOW_INSECURE` | `false` | `off` modunu açmak için zorunlu |
 | `UI_IDENTITY_KEYS_URL` | Komuta anahtar adresi | JWKS adresi |
 | `UI_ALLOWED_HOSTS` | — | `aud` için kabul edilen host'lar (önerilir) |
+| `UI_TRUST_FORWARDED_HOST` | `false` | `aud` için `X-Forwarded-Host`'a güven (yalnız onu kendisi yazan vekil arkasında) |
 | `UI_ALLOWED_EMAILS` | — | izin verilen e-postalar (boşsa Komuta'nın izin verdiği herkes) |
 | `UI_PASSWORD` | — | parola env'den (en az 8 karakter; verilirse ilk kurulum atlanır) |
 | `UI_SESSION_SECRET` | rastgele | oturum imza anahtarı (kalıcı oturum için verin) |

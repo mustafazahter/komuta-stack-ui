@@ -10,7 +10,7 @@ Servis internete açıktır ve **linki bilen herkes** adrese ulaşabilir. Panel 
 
 ## İlk kurulum
 
-- Kurulum kodu: 12 karakter, `secrets.choice` ile (yaklaşık 60 bit), tek kullanımlık, süreç başına yeni; sabit zamanlı karşılaştırma; IP başına 15 dk'da 5 hata → 429, süreç toplamı 20 hata → kilit (423, yeniden başlatma gerekir).
+- Kurulum kodu: 12 karakter, `secrets.choice` ile (yaklaşık 60 bit), tek kullanımlık, süreç başına yeni; sabit zamanlı karşılaştırma; IP başına 15 dk'da 5 hata → 429; süreç toplamı 200 hata → 15 dk süreli kilit (423). Süresiz kilit yoktur; yeniden başlatma yeni kod üretir.
 - `UI_SETUP_CODE` ile kendi kodunuzu verebilirsiniz (günlüğe yazılmaz).
 - Parola: ≥ 10 karakter, yaygın/tekdüze parola reddi; `hashlib.scrypt(n=2^14, r=8, p=1, dklen=32)`, 16 bayt rastgele tuz; `DATA_DIR/ui-auth.json` izin 600, atomik yazım. Düz metin saklanmaz, log'lanmaz.
 - Parola değişimi ve "tüm oturumları kapat" oturum sürümünü artırır: imzalı tüm çerezler geçersiz olur.
@@ -27,7 +27,7 @@ Varsayılan açık. Kapatmak: girişli oturum + mevcut parola + `KORUMAYI KAPAT`
 
 - **Varsayılan güvenli:** `UI_AUTH=komuta`; geçerli bir Komuta kimliği yoksa arayüz 403 döner. Yanlış yapılandırma (bilinmeyen mod, eksik `UI_PASSWORD`, `cryptography` yok, `off` ama `UI_ALLOW_INSECURE` yok) arayüzü kapatır.
 - **Komuta kimliği:** yalnız `x-komuta-identity` JWT'sine güvenilir: ES256 (başka alg reddedilir), yayımlanan JWKS'teki `kid`, `iss=komuta-access`, `aud` = servisin host'u, `exp`/`nbf`/`sid`/`sub`, ömür ≤ 15 dk. `x-komuta-user-id`/`-email` başlıkları **yok sayılır**. Komuta'nın edge'i dışından doğrudan servise ulaşılabiliyorsa bile imzasız/başka servise ait kimlik geçmez.
-- **`aud` için host:** `UI_ALLOWED_HOSTS` verilmezse `X-Forwarded-Host`/`Host` kullanılır. Bu başlıklar istemci tarafından değiştirilebildiğinden, başka bir Komuta servisi için üretilmiş bir kimliğin bu servise taşınması riskine karşı **`UI_ALLOWED_HOSTS`'u servisinizin public host'u ile verin**.
+- **`aud` için host:** sıra `UI_ALLOWED_HOSTS` → `UI_PUBLIC_URL` host'u → istek `Host` başlığı. Giriş ağ geçidi `Host`'a göre yönlendirdiği için dış istemci başka bir servisin host'unu bu servise taşıyamaz; dahili bir çağıran `Host`'u sahtelese bile token'ın `aud`'u eşleşmelidir. `X-Forwarded-Host` istemci kontrolünde olduğundan varsayılan olarak **yok sayılır** (sızma testi: başka bir Komuta servisinin geçerli kimliği bu başlıkla kabul ediliyordu; düzeltildi). Yalnız onu kendisi yazan bir vekil arkasında `UI_TRUST_FORWARDED_HOST=1`. Yine de **`UI_ALLOWED_HOSTS`'u servisinizin public host'u ile verin**; verilmezse açılışta uyarı log'u ve panelde bilgi bandı çıkar.
 - **Komuta yol kuralları (önerilen):** giriş koruması açık, kimlik iletme açık; şu yollar girişten **muaf** (makine yolları, kendi korumaları sürer): `/health` (açık), `/bridge/` (Bearer token), `/mcp` (Bearer token), `/hook/` (HMAC/token). `/ui` ve `/ui/api` girişli kalır.
 - **Parola modu:** imzalı HttpOnly + SameSite=Strict çerez (HTTPS'te Secure), sabit zamanlı karşılaştırma, IP başına 5 dk'da 5 deneme, parola değişince tüm oturumlar düşer, çıkış oturumu iptal eder.
 - **CSRF:** `/ui/api` üzerindeki POST/PUT/PATCH/DELETE çift gönderim (`X-CSRF-Token` = `skui_csrf` çerezi) ve aynı-host `Origin`/`Referer` ister (komuta modunda da: tarayıcı Komuta oturum çerezini kendiliğinden gönderdiği için).
@@ -38,6 +38,7 @@ Varsayılan açık. Kapatmak: girişli oturum + mevcut parola + `KORUMAYI KAPAT`
 
 ## Bilinen sınırlar
 
+- Kimlik token'ında `iat` yoksa kalan geçerlilik ≤ 10 dk olmalıdır (uzun ömürlü token reddedilir).
 - Oturum iptal listesi, hız sınırı sayaçları ve kurulum kilidi bellektedir (yeniden başlatmada sıfırlanır; oturum sürümü ise kalıcıdır).
 - Tek yönetici rolü; kullanıcı/rol ayrımı yok.
 - `DATA_DIR` diski şifrelenmez; yedekleri sır gibi koruyun.

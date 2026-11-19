@@ -77,7 +77,7 @@ def test_css_never_hides_content_with_animation_fill():
 
 
 def test_css_auth_card_and_visibility_helpers():
-    assert "width: min(400px, 100%)" in CSS
+    assert "width: min(var(--kui-auth-card-width, 440px), 100%)" in CSS
     assert "@media (max-width: 360px)" in CSS
     assert "@media (max-width: 860px) { .hide-mobile { display: none !important; } }" in CSS
     assert "@media (min-width: 861px) { .show-mobile { display: none !important; } }" in CSS

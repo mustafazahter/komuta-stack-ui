@@ -186,10 +186,21 @@ def test_allowed_hosts_and_forwarded_host(issuer, keys):
         assert c.get("/ui/api/me", headers={"x-komuta-identity": issuer.token()}).status_code == 403
         ok = issuer.token(aud="admin.example.org")
         assert c.get("/ui/api/me", headers={"x-komuta-identity": ok}).status_code == 200
+    # X-Forwarded-Host is client-controlled: a token for another Komuta service is NOT accepted by spoofing it
     with komuta_client(keys) as c:
+        foreign = issuer.token(aud="other-service.komuta.app")
+        r = c.get("/ui/api/me", headers={"x-komuta-identity": foreign, "x-forwarded-host": "other-service.komuta.app"})
+        assert r.status_code == 403
+        assert c.get("/ui/api/me", headers={"x-komuta-identity": issuer.token()}).status_code == 200  # Host matches
+    # ...unless explicitly trusted (UI_TRUST_FORWARDED_HOST=1 behind a proxy that sets it)
+    with komuta_client(keys, trust_forwarded_host=True) as c:
         token = issuer.token(aud="public.example.org")
         r = c.get("/ui/api/me", headers={"x-komuta-identity": token, "x-forwarded-host": "public.example.org"})
         assert r.status_code == 200
+    # UI_PUBLIC_URL also pins the audience
+    with komuta_client(keys, public_url="https://admin.example.net") as c:
+        assert c.get("/ui/api/me", headers={"x-komuta-identity": issuer.token()}).status_code == 403
+        assert c.get("/ui/api/me", headers={"x-komuta-identity": issuer.token(aud="admin.example.net")}).status_code == 200
 
 
 def test_allowed_emails(issuer, keys):
@@ -492,3 +503,29 @@ def test_settings_store_schema(tmp_path, monkeypatch):
     store.close()
     again = SettingsStore([Setting("N", "int", default=1)], tmp_path / "s.db")
     assert again.get("N") == 2  # persisted
+
+
+
+def test_host_warning_logged_and_exposed(issuer, keys, caplog, monkeypatch):
+    import logging as _logging
+
+    caplog.set_level(_logging.WARNING)
+    with komuta_client(keys) as c:
+        me = c.get("/ui/api/me", headers={"x-komuta-identity": issuer.token()}).json()
+        assert me["warnings"] == ["allowed_hosts_unset"]
+    assert "UI_ALLOWED_HOSTS" in caplog.text
+    with komuta_client(keys, allowed_hosts=[HOST]) as c:
+        assert c.get("/ui/api/me", headers={"x-komuta-identity": issuer.token()}).json()["warnings"] == []
+    monkeypatch.setenv("UI_TRUST_FORWARDED_HOST", "1")
+    assert UIConfig.from_env().trust_forwarded_host is True
+
+
+def test_token_without_iat_must_be_short_lived(issuer, keys):
+    now = int(time.time())
+    with komuta_client(keys) as c:
+        long_lived = issuer.token(iat=None, nbf=None, exp=now + 3600)
+        assert c.get("/ui/api/me", headers={"x-komuta-identity": long_lived}).status_code == 403
+        nbf_only = issuer.token(iat=None, nbf=now - 10, exp=now + 3600)
+        assert c.get("/ui/api/me", headers={"x-komuta-identity": nbf_only}).status_code == 403
+        short = issuer.token(iat=None, nbf=None, exp=now + 300)
+        assert c.get("/ui/api/me", headers={"x-komuta-identity": short}).status_code == 200

@@ -327,3 +327,18 @@ def test_protection_off_flow_can_be_removed(tmp_path):
         assert r.status_code == 403 and r.json()["error"]["code"] == "protection_forced"
         runtime.store.set_protection(False, actor="tamper")
         assert TestClient(app).get("/ui/api/me").status_code == 401
+
+
+
+def test_setup_lock_is_timed_and_threshold_high(tmp_path):
+    assert UIConfig().setup_lock_after >= 200
+    cfg = UIConfig(auth_path=str(tmp_path / "ui-auth.json"), setup_fail_limit=1000, setup_lock_after=3,
+                   setup_lock_seconds=60)
+    app, runtime = make_app(tmp_path, ui=cfg)
+    with TestClient(app) as c:
+        for _ in range(3):
+            c.post("/ui/setup", json={"code": "WRONG", "password": STRONG}, headers=origin(c))
+        r = c.post("/ui/setup", json={"code": runtime.setup_code, "password": STRONG}, headers=origin(c))
+        assert r.status_code == 423 and 0 < int(r.headers["retry-after"]) <= 61
+        runtime.setup_locked_until = 0  # time passes: the lock expires by itself
+        assert do_setup(c, runtime).status_code == 200
