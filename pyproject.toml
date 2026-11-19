@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "komuta-stack-ui"
+version = "1.0.0"
+description = "Optional admin panel (/ui) for Komuta stacks: Komuta sign-in or password, CSRF, settings/secrets, shared design language."
+readme = "README.en.md"
+license = { text = "MIT" }
+requires-python = ">=3.12"
+dependencies = [
+  "komuta-stack-kit>=1.0",
+  "cryptography>=42",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.setuptools]
+packages = ["stack_ui"]
+
+[tool.setuptools.package-data]
+stack_ui = ["assets/*", "assets/example/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

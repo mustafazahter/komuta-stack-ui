@@ -1,0 +1,299 @@
+"""First-time setup, password change, session revocation, protection switch, bridge gate via the panel."""
+
+import json
+import logging
+import os
+import re
+import stat
+
+import pytest
+from fastapi.testclient import TestClient
+
+from stack_kit import BridgeConfig, BridgeGate, Stack, create_app
+from stack_ui import UIConfig, mount_ui, password_problem
+from stack_ui.auth import hash_password, verify_password_hash
+
+from .conftest import TOKEN
+
+STRONG = "kirmizi-elma-42-dag"
+
+
+def make_app(tmp_path, *, default_auth="password", ui=None, bridge=None, gates=None):
+    stack = Stack("acc")
+    app = create_app(stack, config=bridge or BridgeConfig(token=TOKEN), load_plugins=False,
+                     gates=gates or BridgeGate(path=tmp_path / "bridge-gate.json"))
+    cfg = ui or UIConfig(auth_path=str(tmp_path / "ui-auth.json"))
+    runtime = mount_ui(app, stack, config=cfg, default_auth=default_auth)
+    return app, runtime
+
+
+def origin(c):
+    return {"Origin": str(c.base_url)}
+
+
+def csrf(c):
+    return {"X-CSRF-Token": c.cookies.get("skui_csrf") or "", **origin(c)}
+
+
+def do_setup(c, runtime, password=STRONG, code=None):
+    c.get("/ui/setup")  # sets the CSRF cookie like a browser would
+    return c.post("/ui/setup", json={"code": code or runtime.setup_code, "password": password, "password2": password},
+                  headers=origin(c))
+
+
+# --------------------------------------------------------------------------- first-time setup
+
+
+def test_setup_code_logged_once_and_required(tmp_path, caplog):
+    caplog.set_level(logging.WARNING)
+    app, runtime = make_app(tmp_path)
+    code = runtime.setup_code
+    assert re.fullmatch(r"[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}", code)
+    assert sum(code in r.getMessage() for r in caplog.records) == 1
+    with TestClient(app) as c:
+        r = c.get("/ui/", follow_redirects=False)
+        assert r.status_code == 303 and r.headers["location"] == "/ui/setup"
+        assert c.get("/ui/login", follow_redirects=False).headers["location"] == "/ui/setup"
+        assert c.get("/ui/api/me").json()["error"]["code"] == "ui_setup_required"
+        page = c.get("/ui/setup")
+        assert page.status_code == 200 and "Kurulum kodu" in page.text and code not in page.text
+        # no code / wrong code -> refused
+        assert c.post("/ui/setup", json={"password": STRONG}, headers=origin(c)).status_code == 401
+        assert c.post("/ui/setup", json={"code": "AAAA-BBBB-CCCC", "password": STRONG}, headers=origin(c)).status_code == 401
+        # correct code, weak password -> refused, code NOT consumed
+        assert c.post("/ui/setup", json={"code": code, "password": "password123"}, headers=origin(c)).json()["error"]["code"] == "weak_password"
+        r = do_setup(c, runtime, code=code.lower().replace("-", " "))  # case/spacing tolerant
+        assert r.status_code == 200 and r.json() == {"ok": True, "next": "/ui/"}
+        assert c.get("/ui/api/me").json()["password"] == "stored"  # signed in right away
+        # single use
+        assert runtime.setup_code is None
+        r = c.post("/ui/setup", json={"code": code, "password": "another-strong-pw-9"}, headers=origin(c))
+        assert r.status_code == 409
+    for record in caplog.records:
+        assert STRONG not in record.getMessage()
+
+
+def test_setup_stores_scrypt_hash_only(tmp_path):
+    app, runtime = make_app(tmp_path)
+    with TestClient(app) as c:
+        do_setup(c, runtime)
+    path = tmp_path / "ui-auth.json"
+    data = json.loads(path.read_text())
+    assert STRONG not in path.read_text()
+    assert data["password"]["algo"] == "scrypt" and data["password"]["n"] == 2 ** 14
+    assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
+    assert verify_password_hash(data["password"], STRONG) and not verify_password_hash(data["password"], "nope")
+
+
+def test_setup_code_changes_on_restart_and_env_code(tmp_path, monkeypatch):
+    _, r1 = make_app(tmp_path / "a")
+    _, r2 = make_app(tmp_path / "a")
+    assert r1.setup_code != r2.setup_code
+    monkeypatch.setenv("UI_SETUP_CODE", "my-own-code-1234")
+    cfg = UIConfig.from_env()
+    cfg.auth_path = str(tmp_path / "b" / "ui-auth.json")
+    app, r3 = make_app(tmp_path / "b", ui=cfg)
+    assert r3.setup_code == "MYOWNCODE1234"
+    with TestClient(app) as c:
+        assert do_setup(c, r3, code="my-own-code-1234").status_code == 200
+
+
+def test_setup_rate_limit_and_global_lock(tmp_path):
+    cfg = UIConfig(auth_path=str(tmp_path / "ui-auth.json"), setup_fail_limit=3, setup_lock_after=5)
+    app, runtime = make_app(tmp_path, ui=cfg)
+    with TestClient(app) as c:
+        for _ in range(3):
+            assert c.post("/ui/setup", json={"code": "WRONG", "password": STRONG}, headers=origin(c)).status_code == 401
+        assert c.post("/ui/setup", json={"code": runtime.setup_code, "password": STRONG}, headers=origin(c)).status_code == 429
+        runtime.setup_limiter = type(runtime.setup_limiter)(100, 60)  # other IPs keep trying...
+        for _ in range(2):
+            c.post("/ui/setup", json={"code": "WRONG", "password": STRONG}, headers=origin(c))
+        r = c.post("/ui/setup", json={"code": runtime.setup_code, "password": STRONG}, headers=origin(c))
+        assert r.status_code == 423  # ...until the setup is locked for this process
+
+
+def test_env_password_skips_setup(tmp_path):
+    cfg = UIConfig(password="env-password-123", auth_path=str(tmp_path / "ui-auth.json"))
+    app, runtime = make_app(tmp_path, ui=cfg)
+    assert runtime.setup_code is None and runtime.password_source == "env"
+    with TestClient(app) as c:
+        assert c.get("/ui/setup", follow_redirects=False).headers["location"] == "/ui/login"
+        assert c.post("/ui/login", json={"password": "env-password-123"}, headers=origin(c)).status_code == 200
+        r = c.post("/ui/api/auth/password", json={"current": "env-password-123", "new": STRONG}, headers=csrf(c))
+        assert r.status_code == 409 and r.json()["error"]["code"] == "password_managed_by_env"
+
+
+def test_default_auth_komuta_stays_default(tmp_path):
+    stack = Stack("k")
+    app = create_app(stack, config=BridgeConfig(token=TOKEN), load_plugins=False)
+    runtime = mount_ui(app, stack, config=UIConfig(auth_path=str(tmp_path / "ui-auth.json")))
+    assert runtime.config.auth == "komuta" and runtime.setup_code is None
+    with TestClient(app) as c:
+        assert c.get("/ui/").status_code == 403
+
+
+def test_env_ui_auth_overrides_default_auth(tmp_path, monkeypatch):
+    monkeypatch.setenv("UI_AUTH", "komuta")
+    cfg = UIConfig.from_env()
+    cfg.auth_path = str(tmp_path / "ui-auth.json")
+    _, runtime = make_app(tmp_path, ui=cfg, default_auth="password")
+    assert runtime.config.auth == "komuta"
+
+
+# --------------------------------------------------------------------------- password change / sessions
+
+
+def signed_in(tmp_path):
+    app, runtime = make_app(tmp_path)
+    c = TestClient(app)
+    c.__enter__()
+    do_setup(c, runtime)
+    return app, runtime, c
+
+
+def test_password_change_signs_everyone_out(tmp_path):
+    app, runtime, c = signed_in(tmp_path)
+    other = TestClient(app)
+    other.post("/ui/login", json={"password": STRONG}, headers=origin(other))
+    assert other.get("/ui/api/me").status_code == 200
+    assert c.post("/ui/api/auth/password", json={"current": "wrong", "new": "yeni-guclu-parola-7"}, headers=csrf(c)).status_code == 401
+    assert c.post("/ui/api/auth/password", json={"current": STRONG, "new": "kisa"}, headers=csrf(c)).status_code == 422
+    assert c.post("/ui/api/auth/password", json={"current": STRONG, "new": "yeni-guclu-parola-7"}).status_code == 403  # CSRF
+    r = c.post("/ui/api/auth/password", json={"current": STRONG, "new": "yeni-guclu-parola-7"}, headers=csrf(c))
+    assert r.status_code == 200
+    assert c.get("/ui/api/me").status_code == 200  # the changer got a fresh session
+    assert other.get("/ui/api/me").status_code == 401  # everyone else is out
+    assert other.post("/ui/login", json={"password": STRONG}, headers=origin(other)).status_code == 401
+    assert other.post("/ui/login", json={"password": "yeni-guclu-parola-7"}, headers=origin(other)).status_code == 200
+    actions = [a["action"] for a in c.get("/ui/api/auth/audit").json()["audit"]]
+    assert actions[:2] == ["password.set", "password.set"]
+    c.__exit__(None, None, None)
+
+
+def test_revoke_all_sessions(tmp_path):
+    app, runtime, c = signed_in(tmp_path)
+    other = TestClient(app)
+    other.post("/ui/login", json={"password": STRONG}, headers=origin(other))
+    assert c.post("/ui/api/auth/sessions/revoke", headers=csrf(c)).status_code == 200
+    assert other.get("/ui/api/me").status_code == 401
+    assert c.get("/ui/api/me").status_code == 401
+    c.__exit__(None, None, None)
+
+
+def test_password_rules():
+    assert password_problem("short") and password_problem("password123") and password_problem("aaaaaaaaaaaa")
+    assert password_problem(STRONG) is None
+    rec = hash_password(STRONG)
+    assert rec["salt"] and rec["hash"] and STRONG not in json.dumps(rec)
+
+
+# --------------------------------------------------------------------------- protection switch
+
+
+def test_protection_off_requires_password_and_phrase(tmp_path, caplog):
+    caplog.set_level(logging.WARNING)
+    app, runtime, c = signed_in(tmp_path)
+    url = "/ui/api/auth/protection"
+    assert c.post(url, json={"enabled": False, "password": STRONG, "confirm": "KORUMAYI KAPAT"}).status_code == 403  # CSRF
+    assert c.post(url, json={"enabled": False, "password": "wrong", "confirm": "KORUMAYI KAPAT"}, headers=csrf(c)).status_code == 401
+    assert c.post(url, json={"enabled": False, "password": STRONG, "confirm": "korumayı kapat"}, headers=csrf(c)).status_code == 422
+    r = c.post(url, json={"enabled": False, "password": STRONG, "confirm": "KORUMAYI KAPAT"}, headers=csrf(c))
+    assert r.status_code == 200 and r.json()["protection"] is False
+    assert "protection turned OFF" in caplog.text
+    # anyone (no cookie) gets in now, marked as unprotected
+    stranger = TestClient(app)
+    me = stranger.get("/ui/api/me").json()
+    assert me["user"]["method"] == "unprotected" and me["protection"] is False
+    # writes still need CSRF + same origin
+    assert stranger.post(url, json={"enabled": True}).status_code == 403
+    assert stranger.post(url, json={"enabled": True}, headers={"Origin": "https://evil.example", "X-CSRF-Token": "x"}).status_code == 403
+    # credentials cannot be changed anonymously
+    stranger.get("/ui/")
+    assert stranger.post("/ui/api/auth/password", json={"new": "x" * 20}, headers=csrf(stranger)).status_code == 403
+    # persists across restart, logs a warning at start
+    caplog.clear()
+    _, runtime2 = make_app(tmp_path)
+    assert runtime2.protection_enabled is False and "PROTECTION IS OFF" in caplog.text
+    # one click back on
+    assert stranger.post(url, json={"enabled": True}, headers=csrf(stranger)).status_code == 200
+    assert stranger.get("/ui/api/me").status_code == 401
+    actions = [a["action"] for a in c.get("/ui/api/auth/audit").json()["audit"]]
+    assert actions[:2] == ["protection.enable", "protection.disable"]
+    c.__exit__(None, None, None)
+
+
+def test_force_protection(tmp_path, monkeypatch):
+    app, runtime, c = signed_in(tmp_path)
+    runtime.config.force_protection = True
+    r = c.post("/ui/api/auth/protection", json={"enabled": False, "password": STRONG, "confirm": "KORUMAYI KAPAT"}, headers=csrf(c))
+    assert r.status_code == 403 and r.json()["error"]["code"] == "protection_forced"
+    runtime.store.set_protection(False, actor="tamper")  # even if the file says off...
+    assert runtime.protection_enabled is True and TestClient(app).get("/ui/api/me").status_code == 401
+    monkeypatch.setenv("UI_FORCE_PROTECTION", "1")
+    assert UIConfig.from_env().force_protection is True
+    c.__exit__(None, None, None)
+
+
+def test_auto_mode_komuta_identity_or_password(tmp_path):
+    app, runtime = make_app(tmp_path, default_auth="auto")
+    assert runtime.config.auth == "auto" and runtime.setup_code
+    with TestClient(app) as c:
+        # no identity -> password flow (setup first)
+        assert c.get("/ui/api/me").json()["error"]["code"] == "ui_setup_required"
+        # an invalid identity header does not let anyone in; falls back to the password flow
+        assert c.get("/ui/api/me", headers={"x-komuta-identity": "bogus.token.x"}).status_code == 401
+        do_setup(c, runtime)
+        assert c.get("/ui/api/me").json()["user"]["method"] == "password"
+
+
+# --------------------------------------------------------------------------- bridge gate in the panel
+
+
+def test_bridge_gate_panel_flow(tmp_path):
+    app, runtime, c = signed_in(tmp_path)
+    st = c.get("/ui/api/bridge").json()
+    assert st["surfaces"] == {"bridge": True, "mcp": True, "hook": True}
+    assert st["env_token"] is True and st["panel_token"]["set"] is False
+    url = "/ui/api/bridge"
+    assert c.post(url, json={"action": "set", "surface": "mcp", "enabled": False}).status_code == 403  # CSRF
+    r = c.post(url, json={"action": "set", "surface": "mcp", "enabled": False}, headers=csrf(c))
+    assert r.json()["surfaces"]["mcp"] is False
+    assert c.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "ping"}, headers={"Authorization": f"Bearer {TOKEN}"}).status_code == 404
+    r = c.post(url, json={"action": "rotate_token"}, headers=csrf(c)).json()
+    token = r["token"]
+    assert len(token) == 48 and token not in json.dumps(c.get(url).json())
+    assert token not in (tmp_path / "bridge-gate.json").read_text()
+    assert c.get("/bridge/manifest", headers={"Authorization": f"Bearer {token}"}).status_code == 200
+    assert c.get("/bridge/manifest", headers={"Authorization": f"Bearer {TOKEN}"}).status_code == 200
+    new = c.post(url, json={"action": "rotate_token"}, headers=csrf(c)).json()["token"]
+    assert c.get("/bridge/manifest", headers={"Authorization": f"Bearer {token}"}).status_code == 401
+    assert c.get("/bridge/manifest", headers={"Authorization": f"Bearer {new}"}).status_code == 200
+    secret = c.post(url, json={"action": "rotate_hook_secret"}, headers=csrf(c)).json()["hook_secret"]
+    assert secret not in json.dumps(c.get(url).json())
+    assert c.post(url, json={"action": "nope"}, headers=csrf(c)).status_code == 400
+    audit = [a["action"] for a in c.get(url).json()["audit"]]
+    assert audit[0] == "hook_secret.rotate" and "mcp.disable" in audit
+    c.__exit__(None, None, None)
+
+
+def test_enabling_without_any_token_creates_one_shown_once(tmp_path):
+    gate = BridgeGate({"bridge": False, "mcp": False, "hook": False}, path=tmp_path / "bridge-gate.json")
+    app, runtime = make_app(tmp_path, bridge=BridgeConfig(), gates=gate)
+    assert app.state.config.token is None  # closed gate: no random token generated
+    with TestClient(app) as c:
+        do_setup(c, runtime)
+        assert c.get("/bridge/manifest").status_code == 404
+        r = c.post("/ui/api/bridge", json={"action": "set", "surface": "bridge", "enabled": True}, headers=csrf(c)).json()
+        assert len(r["token"]) == 48
+        assert c.get("/bridge/manifest", headers={"Authorization": f"Bearer {r['token']}"}).status_code == 200
+        again = c.post("/ui/api/bridge", json={"action": "set", "surface": "mcp", "enabled": True}, headers=csrf(c)).json()
+        assert "token" not in again
+
+
+def test_new_endpoints_require_identity(tmp_path):
+    app, runtime = make_app(tmp_path, ui=UIConfig(password="env-password-123", auth_path=str(tmp_path / "ui-auth.json")))
+    with TestClient(app) as c:
+        for method, path in [("get", "/ui/api/auth"), ("get", "/ui/api/bridge"), ("post", "/ui/api/bridge"),
+                             ("post", "/ui/api/auth/password"), ("post", "/ui/api/auth/protection"),
+                             ("post", "/ui/api/auth/sessions/revoke"), ("get", "/ui/api/auth/audit")]:
+            assert getattr(c, method)(path).status_code == 401, path
