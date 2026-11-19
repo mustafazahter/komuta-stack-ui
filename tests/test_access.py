@@ -297,3 +297,33 @@ def test_new_endpoints_require_identity(tmp_path):
                              ("post", "/ui/api/auth/password"), ("post", "/ui/api/auth/protection"),
                              ("post", "/ui/api/auth/sessions/revoke"), ("get", "/ui/api/auth/audit")]:
             assert getattr(c, method)(path).status_code == 401, path
+
+
+def test_bridge_panel_can_be_left_out(tmp_path):
+    stack = Stack("nb")
+    app = create_app(stack, config=BridgeConfig(token=TOKEN), load_plugins=False,
+                     gates=BridgeGate(path=tmp_path / "bridge-gate.json"))
+    runtime = mount_ui(app, stack, config=UIConfig(auth_path=str(tmp_path / "ui-auth.json")),
+                       default_auth="password", bridge_panel=False)
+    with TestClient(app) as c:
+        do_setup(c, runtime)
+        assert c.get("/ui/api/me").status_code == 200
+        assert c.get("/ui/api/bridge").status_code == 404
+        assert c.post("/ui/api/bridge", json={"action": "rotate_token"}, headers=csrf(c)).status_code == 404
+        assert c.get("/bridge/manifest", headers={"Authorization": f"Bearer {TOKEN}"}).status_code == 200  # gate itself untouched
+
+
+def test_protection_off_flow_can_be_removed(tmp_path):
+    stack = Stack("np")
+    app = create_app(stack, config=BridgeConfig(token=TOKEN), load_plugins=False,
+                     gates=BridgeGate(path=tmp_path / "bridge-gate.json"))
+    runtime = mount_ui(app, stack, config=UIConfig(auth_path=str(tmp_path / "ui-auth.json")),
+                       default_auth="password", allow_protection_off=False)
+    with TestClient(app) as c:
+        do_setup(c, runtime)
+        assert c.get("/ui/api/auth").json()["protection"]["forced"] is True
+        r = c.post("/ui/api/auth/protection", json={"enabled": False, "password": STRONG, "confirm": "KORUMAYI KAPAT"},
+                   headers=csrf(c))
+        assert r.status_code == 403 and r.json()["error"]["code"] == "protection_forced"
+        runtime.store.set_protection(False, actor="tamper")
+        assert TestClient(app).get("/ui/api/me").status_code == 401

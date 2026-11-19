@@ -32,3 +32,5 @@ Stack'in `requirements.txt`'ine `cryptography>=42` ekleyin (`UI_AUTH=komuta`/`au
 - `UI_AUTH=password` ve `UI_PASSWORD` yoksa panel artık kapalı değil, **ilk kurulum** (`/ui/setup` + günlükteki kurulum kodu) açar.
 - Yeni: `default_auth="auto"`, parola değiştirme, tüm oturumları kapatma, koruma kapatma (`UI_FORCE_PROTECTION`), panelden köprü kapısı (`/ui/api/bridge`), örnek `/ui/access.html`.
 - `create_app(..., gates=BridgeGate(...))` çekirdekte; varsayılan hepsi açık.
+- Yeni `mount_ui` seçenekleri: `bridge_panel=False` (panelden köprü kapısı/token yönetimi yok, uçlar 404) ve `allow_protection_off=False` (koruma kapatılamaz). Para hareketi yapan stack'lerde (mt5-trader) ikisi de önerilir: `mount_ui(..., bridge_panel=False, allow_protection_off=False)`.
+

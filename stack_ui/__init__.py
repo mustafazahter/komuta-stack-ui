@@ -562,6 +562,8 @@ def mount_ui(
     setup_hint: str | None = None,
     root_redirect: bool = True,
     default_auth: str = "komuta",
+    bridge_panel: bool = True,
+    allow_protection_off: bool = True,
 ) -> UIRuntime:
     """Mount the admin UI on ``app`` (call once, after ``create_app``).
 
@@ -585,6 +587,11 @@ def mount_ui(
         default_auth: auth mode when ``UI_AUTH`` (``config.auth``) is not set: ``komuta`` (default),
             ``password`` (first-time setup with a one-time setup code) or ``auto`` (Komuta identity if
             present, else password session).
+        bridge_panel: mount ``/ui/api/bridge`` (bridge gate panel). ``False``: the endpoints do not exist
+            (404) and the example access page hides the section; use it where a panel-made bridge
+            token would be too powerful (e.g. trading stacks with the ``confirmed:true`` shortcut).
+        allow_protection_off: ``False`` removes the "turn protection off" flow entirely (same effect as
+            ``UI_FORCE_PROTECTION=1``).
     Returns the :class:`UIRuntime` (also ``app.state.ui``). Raises ``RuntimeError`` if the app
     already has a UI (mount once; see "birleşik servis" in docs/UI.md).
     """
@@ -593,6 +600,8 @@ def mount_ui(
                            "stack's router via api_router")
     stack = stack or get_stack()
     config = config or UIConfig.from_env()
+    if not allow_protection_off:
+        config.force_protection = True
     root = Path(static_dir).resolve() if static_dir else ASSETS_DIR / "example"
     runtime = UIRuntime(stack, config, title or stack.name, root, index, default_auth=default_auth)
     app.state.ui = runtime
@@ -758,7 +767,7 @@ def mount_ui(
 
     gate = getattr(app.state, "gate", None)
     bridge_config = getattr(app.state, "config", None)
-    if gate is not None:
+    if gate is not None and bridge_panel:
         @api.get("/bridge")
         async def bridge_status(user: UIUser = Depends(current_user)):
             env_token = bool(bridge_config and bridge_config.token and not bridge_config.token_generated)
@@ -947,6 +956,11 @@ def mount_ui(
             return JSONResponse({"ok": False, "error": {"code": "not_found", "message": "not found"}},
                                 status_code=404)
         return _file_response(file)
+
+    @app.api_route("/ui/api/{path:path}", methods=["POST", "PUT", "PATCH", "DELETE"], include_in_schema=False)
+    async def ui_api_unknown(path: str):
+        # unknown (or switched-off, e.g. bridge_panel=False) API routes: 404, not 405
+        return JSONResponse({"ok": False, "error": {"code": "not_found", "message": "not found"}}, status_code=404)
 
     @app.get("/ui/{path:path}", include_in_schema=False)
     async def ui_page(path: str, request: Request):
