@@ -342,3 +342,53 @@ def test_setup_lock_is_timed_and_threshold_high(tmp_path):
         assert r.status_code == 423 and 0 < int(r.headers["retry-after"]) <= 61
         runtime.setup_locked_until = 0  # time passes: the lock expires by itself
         assert do_setup(c, runtime).status_code == 200
+
+
+def test_setup_page_relogs_code_rate_limited(tmp_path, caplog):
+    caplog.set_level(logging.WARNING)
+    app, runtime = make_app(tmp_path)
+    code = runtime.setup_code
+    runtime.setup_code_logged_at -= 301  # the start-up log line is old (user looks hours later)
+    with TestClient(app) as c:
+        caplog.clear()
+        page = c.get("/ui/setup")
+        assert code not in page.text and "Loglar" in page.text and "yenile" in page.text
+        assert sum(code in r.getMessage() and "kurulum sayfası açıldı" in r.getMessage() for r in caplog.records) == 1
+        caplog.clear()
+        for _ in range(5):  # refresh spam within 5 minutes: no new log lines
+            assert code not in c.get("/ui/setup").text
+        assert not any(code in r.getMessage() for r in caplog.records)
+        runtime.setup_code_logged_at -= 301
+        c.get("/ui/setup")
+        assert any(code in r.getMessage() for r in caplog.records)
+        # after setup: never again
+        do_setup(c, runtime)
+        caplog.clear()
+        runtime.setup_code_logged_at -= 10_000
+        assert c.get("/ui/setup", follow_redirects=False).status_code == 303
+        assert not any(code in r.getMessage() for r in caplog.records)
+        for path in ("/ui/api/me", "/ui/api/auth", "/ui/login"):
+            assert code not in c.get(path).text
+
+
+def test_env_setup_code_never_logged(tmp_path, caplog):
+    caplog.set_level(logging.WARNING)
+    cfg = UIConfig(auth_path=str(tmp_path / "ui-auth.json"), setup_code="ENV-CODE-12345", setup_code_relog_seconds=0)
+    app, runtime = make_app(tmp_path, ui=cfg)
+    with TestClient(app) as c:
+        c.get("/ui/setup")
+        c.get("/ui/setup")
+    assert "ENVCODE12345" not in caplog.text and "ENV-CODE-12345" not in caplog.text
+
+
+def test_relog_interval_from_env_and_custom_hint(tmp_path, monkeypatch):
+    monkeypatch.setenv("UI_SETUP_CODE_RELOG_SECONDS", "42")
+    assert UIConfig.from_env().setup_code_relog_seconds == 42
+    stack = Stack("h")
+    app = create_app(stack, config=BridgeConfig(token=TOKEN), load_plugins=False,
+                     gates=BridgeGate(path=tmp_path / "bridge-gate.json"))
+    mount_ui(app, stack, config=UIConfig(auth_path=str(tmp_path / "ui-auth.json")), default_auth="password",
+             setup_hint="Kodu ekip kanalında da duyuruyoruz <b>")
+    with TestClient(app) as c:
+        page = c.get("/ui/setup").text
+        assert "Kodu ekip kanalında da duyuruyoruz &lt;b&gt;" in page and "{{hint}}" not in page

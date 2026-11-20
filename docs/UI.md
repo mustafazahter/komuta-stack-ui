@@ -71,6 +71,7 @@ Komuta tarafı (konsol veya Komuta MCP; manifestte ifade edilemez): servis için
 **İlk kurulum.** `UI_PASSWORD` yoksa ve saklı parola yoksa panel `/ui/setup` sayfasını açar. Linki ilk bulan kişinin paneli ele geçirmemesi için form bir **kurulum kodu** ister:
 
 - Kod servis başlarken günlüğe **bir kez** yazılır: `Kurulum kodu / setup code (one-time, changes on restart): XXXX-XXXX-XXXX`. Komuta'da: konsol → servis → **Loglar** sekmesi. Kod 12 karakter (`A-Z` ve `2-9`, karışan harfler yok), `secrets` ile üretilir, tek kullanımlıktır, yeniden başlatınca yenilenir; başka hiçbir log/yanıt/hata çıktısında görünmez. Kendi kodunuzu vermek için `UI_SETUP_CODE`.
+- Komuta Loglar sekmesi varsayılan olarak son dakikaları gösterdiği için kod sonradan da bulunabilsin diye: ilk kurulum beklerken `/ui/setup` her açıldığında, son yazımdan en az `UI_SETUP_CODE_RELOG_SECONDS` (varsayılan 300) saniye geçtiyse kod aynı biçimde yeniden log'a yazılır (`Kurulum kodu / setup code: XXXX (kurulum sayfası açıldı)`). Süre süreç geneldir (yenileme spam'i log'u doldurmaz). Kod yalnız log'a gider: sayfa HTML'ine, yanıtlara, API'ye asla girmez. `UI_SETUP_CODE` ile verilen kod hiç log'lanmaz; kurulum bitince de log'lanmaz. Sayfadaki ipucu: Loglar'da `kod` diye arayın, zaman aralığını geniş seçin, bulamazsanız sayfayı yenileyin. `mount_ui(setup_hint=...)` verilirse ek satır olarak kurulum sayfasında da gösterilir.
 - Karşılaştırma sabit zamanlı; büyük/küçük harf ve tire/boşluk önemsiz. IP başına 15 dk'da 5 yanlış deneme → 429; süreç toplamında 200 yanlış → kurulum **15 dk** kilitlenir (423, `Retry-After`), sonra kendiliğinden açılır. Kodu kaybederseniz veya kilit sürerken beklemek istemezseniz servisi yeniden başlatın: yeni kod üretilir.
 - Parola kuralı: en az 10 karakter, yaygın zayıf parolalar ve tekdüze diziler reddedilir. Parola `hashlib.scrypt` (`n=2^14, r=8, p=1`, 16 bayt tuz, 32 bayt çıktı) ile özetlenip `DATA_DIR/ui-auth.json` (izin 600) içinde saklanır; düz metin hiçbir yerde tutulmaz. Kodu doğru, parolası zayıf deneme kodu harcamaz.
 - Kurulum bitince kullanıcı oturum açmış olarak (`next` ve `#rota` korunarak) panele girer.
@@ -277,7 +278,8 @@ Erişilebilirlik: metin kontrastı AA (vurgu beyazda 7:1, ikincil metin 5.2:1+),
 | Değişken | Varsayılan | Anlam |
 |---|---|---|
 | `UI_AUTH` | `mount_ui(default_auth)` → `komuta` | `komuta`, `password`, `auto`, `off` |
-| `UI_SETUP_CODE` | rastgele (günlükte) | ilk kurulum kodu |
+| `UI_SETUP_CODE` | rastgele (günlükte) | ilk kurulum kodu (verilirse log'lanmaz) |
+| `UI_SETUP_CODE_RELOG_SECONDS` | `300` | kurulum sayfası açılınca kodu yeniden log'lama aralığı (süreç geneli) |
 | `UI_FORCE_PROTECTION` | `false` | korumayı kapatmayı yasaklar |
 | `UI_PUBLIC_URL` | — | panelin/servisin güvenilir dış adresi (hızlı bağlantı prompt'u) |
 | `UI_ALLOW_INSECURE` | `false` | `off` modunu açmak için zorunlu |

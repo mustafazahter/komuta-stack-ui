@@ -6,12 +6,13 @@ Servis internete açıktır ve **linki bilen herkes** adrese ulaşabilir. Panel 
 
 - Panelin varsayılanı kapalıdır: kimlik yoksa 403 (komuta) veya giriş/kurulum (parola).
 - Makine yollarının korumaları (token, HMAC) panelden bağımsız çalışır; yüzeyler köprü kapısıyla tümden kapatılabilir (404).
-- Parola, token, kurulum kodu hiçbir yanıt/hata/manifest çıktısında görünmez. **Tek istisna:** kurulum kodu başlangıç günlüğüne bir kez yazılır (Komuta konsolu → Loglar); günlük erişimi olan herkes ilk kurulumu yapabilir, bu yüzden kodu kullandıktan sonra hemen panelde parolanızı belirleyin.
+- Parola, token, kurulum kodu hiçbir yanıt/hata/manifest çıktısında görünmez. **Tek istisna:** kurulum kodu günlüğe yazılır (açılışta ve kurulum sayfası açıldığında en sık 5 dakikada bir) (Komuta konsolu → Loglar); günlük erişimi olan herkes ilk kurulumu yapabilir, bu yüzden kodu kullandıktan sonra hemen panelde parolanızı belirleyin.
 
 ## İlk kurulum
 
 - Kurulum kodu: 12 karakter, `secrets.choice` ile (yaklaşık 60 bit), tek kullanımlık, süreç başına yeni; sabit zamanlı karşılaştırma; IP başına 15 dk'da 5 hata → 429; süreç toplamı 200 hata → 15 dk süreli kilit (423). Süresiz kilit yoktur; yeniden başlatma yeni kod üretir.
 - `UI_SETUP_CODE` ile kendi kodunuzu verebilirsiniz (günlüğe yazılmaz).
+- Kurulum beklerken `/ui/setup` açılınca kod yeniden log'a yazılabilir (en sık `UI_SETUP_CODE_RELOG_SECONDS`, varsayılan 5 dk, süreç geneli). Bu, kodu günlüğe erişimi olanlara yeniden gösterir; yanıtlara/sayfaya asla girmez. Günlük erişimi olan herkes kurulumu yapabileceğinden kodu görünce hemen parolayı belirleyin; `UI_SETUP_CODE` kullanırsanız kod hiç log'lanmaz.
 - Parola: ≥ 10 karakter, yaygın/tekdüze parola reddi; `hashlib.scrypt(n=2^14, r=8, p=1, dklen=32)`, 16 bayt rastgele tuz; `DATA_DIR/ui-auth.json` izin 600, atomik yazım. Düz metin saklanmaz, log'lanmaz.
 - Parola değişimi ve "tüm oturumları kapat" oturum sürümünü artırır: imzalı tüm çerezler geçersiz olur.
 
