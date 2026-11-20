@@ -392,3 +392,31 @@ def test_relog_interval_from_env_and_custom_hint(tmp_path, monkeypatch):
     with TestClient(app) as c:
         page = c.get("/ui/setup").text
         assert "Kodu ekip kanalında da duyuruyoruz &lt;b&gt;" in page and "{{hint}}" not in page
+
+
+def test_sessions_survive_a_restart_with_the_same_data_dir(tmp_path):
+    """A rolling update must not sign everybody out: the session key lives on the data disk (mode 600)."""
+    import os
+    import stat
+    from fastapi.testclient import TestClient
+    from stack_kit import Stack, create_app
+    from stack_ui import UIConfig, mount_ui
+
+    def build():
+        stack = Stack("t", "1")
+        app = create_app(stack, load_plugins=False)
+        mount_ui(app, stack, config=UIConfig(auth="password", password="correct-horse-battery-1",
+                                             auth_path=str(tmp_path / "ui-auth.json")))
+        return app
+
+    first = TestClient(build())
+    with first:
+        assert first.post("/ui/login", json={"password": "correct-horse-battery-1"}).status_code == 200
+        cookies = dict(first.cookies)
+    key = tmp_path / "ui-session.key"
+    assert key.exists() and stat.S_IMODE(os.stat(key).st_mode) == 0o600
+    second = TestClient(build())  # new process, same disk
+    with second:
+        for k, v in cookies.items():
+            second.cookies.set(k, v)
+        assert second.get("/ui/api/me").status_code == 200  # still signed in after the "restart"

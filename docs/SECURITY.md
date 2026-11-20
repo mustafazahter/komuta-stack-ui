@@ -43,3 +43,8 @@ Varsayılan açık. Kapatmak: girişli oturum + mevcut parola + `KORUMAYI KAPAT`
 - Oturum iptal listesi, hız sınırı sayaçları ve kurulum kilidi bellektedir (yeniden başlatmada sıfırlanır; oturum sürümü ise kalıcıdır).
 - Tek yönetici rolü; kullanıcı/rol ayrımı yok.
 - `DATA_DIR` diski şifrelenmez; yedekleri sır gibi koruyun.
+
+
+## Oturum anahtarı
+
+`UI_SESSION_SECRET` verilmezse rastgele bir anahtar `DATA_DIR/ui-session.key` dosyasına (izin 600) yazılır ve yeniden başlatmalar ile sürüm geçişleri boyunca korunur; oturumlar düşmez. Parola değişince (veya anahtar silinince) tüm oturumlar geçersiz olur. Yazılabilir bir veri dizini yoksa anahtar süreç başına üretilir ve oturumlar yeniden başlatmada biter.
