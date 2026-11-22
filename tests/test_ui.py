@@ -529,3 +529,17 @@ def test_token_without_iat_must_be_short_lived(issuer, keys):
         assert c.get("/ui/api/me", headers={"x-komuta-identity": nbf_only}).status_code == 403
         short = issuer.token(iat=None, nbf=None, exp=now + 300)
         assert c.get("/ui/api/me", headers={"x-komuta-identity": short}).status_code == 200
+
+
+def test_inline_icons_embeds_sprite_and_rewrites_hrefs(tmp_path):
+    from stack_ui import inline_icons
+    (tmp_path / "icons.svg").write_text('<svg><!-- c --><symbol id="zz" viewBox="0 0 24 24"><path d="M0 0"/></symbol></svg>')
+    page = ('<html><body class="x"><svg><use href="/ui/_kit/icons.svg#home"/></svg>'
+            '<svg><use href="icons.svg#zz"/></svg></body></html>')
+    out = inline_icons(page, tmp_path)
+    assert 'class="kui-sprite"' in out
+    assert '<symbol id="home"' in out and '<symbol id="zz"' in out
+    assert "icons.svg#" not in out and 'href="#home"' in out and 'href="#zz"' in out
+    assert out.index("kui-sprite") < out.index('href="#home"')
+    assert inline_icons(out, tmp_path) == out  # idempotent
+    assert inline_icons("<p>no body</p>") == "<p>no body</p>"
