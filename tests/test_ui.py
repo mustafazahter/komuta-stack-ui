@@ -556,3 +556,12 @@ def test_build_id_stamped_in_page_and_header(tmp_path):
     page = stamp_build("<html><head><title>t</title></head><body></body></html>", "abc123")
     assert '<head><meta name="kui-build" content="abc123">' in page
     assert stamp_build(page, "zzz") == page
+
+
+def test_password_fields_get_an_eye_toggle():
+    from stack_ui import ASSETS_DIR
+    js = (ASSETS_DIR / "komuta-ui.js").read_text(encoding="utf-8")
+    assert "passwordField" in js and 'input[type="password"]' in js
+    svg = (ASSETS_DIR / "icons.svg").read_text(encoding="utf-8")
+    assert 'id="eye"' in svg and 'id="eye-off"' in svg
+    assert "komuta-ui.js" in (ASSETS_DIR / "login.html").read_text(encoding="utf-8")
