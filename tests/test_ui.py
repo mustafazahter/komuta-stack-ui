@@ -543,3 +543,16 @@ def test_inline_icons_embeds_sprite_and_rewrites_hrefs(tmp_path):
     assert out.index("kui-sprite") < out.index('href="#home"')
     assert inline_icons(out, tmp_path) == out  # idempotent
     assert inline_icons("<p>no body</p>") == "<p>no body</p>"
+
+
+def test_build_id_stamped_in_page_and_header(tmp_path):
+    from stack_ui import build_id, stamp_build
+    from pathlib import Path
+    a = tmp_path / "a"; a.mkdir(); (a / "x.js").write_text("1")
+    first = build_id(a)
+    assert first == build_id(a)
+    (a / "x.js").write_text("2")
+    assert build_id(a) != first
+    page = stamp_build("<html><head><title>t</title></head><body></body></html>", "abc123")
+    assert '<head><meta name="kui-build" content="abc123">' in page
+    assert stamp_build(page, "zzz") == page
