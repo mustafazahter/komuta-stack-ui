@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="assets/komuta-stack-banner.svg" alt="Komuta Stack" width="100%">
+
 # 🖥️ komuta-stack-ui
 
 **Optional, small admin panel (`/ui`) for Komuta stacks.**
