@@ -30,7 +30,7 @@ def test_card_widths_via_css_variables(tmp_path):
         assert "/ui/_kit/auth-vars.css" in c.get("/ui/setup").text
     app2, _ = app_with(tmp_path / "b", default_auth="password")
     with TestClient(app2) as c:
-        assert c.get("/ui/_kit/auth-vars.css").text == ":root{}"  # defaults come from komuta-ui.css (440/480px)
+        assert c.get("/ui/_kit/auth-vars.css").text == ":root{}"  # defaults come from komuta-ui.css (440/600px)
     with pytest.raises(ValueError):
         app_with(tmp_path / "c", login_card_width=5000)
     css_text = (ASSETS / "komuta-ui.css").read_text()
