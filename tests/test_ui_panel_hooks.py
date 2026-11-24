@@ -47,7 +47,7 @@ def test_login_hint_follows_password_source(tmp_path):
     rt2.store.set_password("kirmizi-elma-42-dag", actor="t")
     with TestClient(app2) as c:
         page = c.get("/ui/login").text
-        assert "ilk kurulumda" in page and "UI_PASSWORD ortam" not in page and "{{hint}}" not in page
+        assert "/ui/reset" in page and "ilk kurulumda" not in page and "UI_PASSWORD ortam" not in page and "{{hint}}" not in page
     app3, _ = app_with(tmp_path / "c", config=UIConfig(auth="password", password="env-password-123",
                                                          auth_path=str(tmp_path / "c" / "ui-auth.json")),
                        login_hint="<b>Parolayı ekibinizden isteyin</b>")
