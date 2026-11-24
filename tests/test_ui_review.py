@@ -96,6 +96,8 @@ def test_css_auth_card_and_visibility_helpers():
     ("/ui\\\\evil", "/ui/"),
     ("/ui/login", "/ui/"),
     ("/ui/api/me", "/ui/"),
+    ("/ui/setup", "/ui/"),
+    ("/ui/reset?next=/ui/", "/ui/"),
     ("/elsewhere", "/ui/"),
     (None, "/ui/"),
 ])
