@@ -1,24 +1,24 @@
 # AGENTS.md — komuta-stack-ui
 
-İsteğe bağlı yönetim paneli paketi (`stack_ui`). `stack_kit`'e (../stack-kit) bağımlıdır; kit bu pakete asla bağımlı olmaz. Kılavuz: `docs/UI.md`, güvenlik: `docs/SECURITY.md`, geçiş: `docs/MIGRATION.md`.
+Optional admin panel package (`stack_ui`). It depends on `stack_kit` (../stack-kit); the kit never depends on this package. Docs are English-primary: guide `docs/UI.md`, security `docs/SECURITY.md`, migration `docs/MIGRATION.md`; Turkish translations live in `docs/tr/` and `README.tr.md`. Agent-facing files (CLAUDE.md, AGENTS.md, SKILL.md) are English only.
 
-## Harita
+## Map
 
-- `stack_ui/__init__.py` `mount_ui`, `UIConfig`, kimlik (komuta/password/auto/off), CSRF, ilk kurulum, `/ui/api/auth*`, `/ui/api/bridge`, router'lar
-- `stack_ui/identity.py` Komuta JWT (ES256) · `auth.py` scrypt parola, oturum sürümü, koruma anahtarı, kurulum kodu · `stores.py` sır/ayar depoları
-- `stack_ui/assets/` tasarım dili (CSS/JS/ikon), `login`/`setup`/`message` sayfaları, `example/` (genel bakış, erişim, bileşenler)
-- `tests/`, `examples/ui_stack.py`, `scripts/sync-ui.sh`, `skills-shared/` (stack'lere), `.claude/skills/`
+- `stack_ui/__init__.py` `mount_ui`, `UIConfig`, identity (komuta/password/auto/off), CSRF, first-time setup, `/ui/api/auth*`, `/ui/api/bridge`, routers
+- `stack_ui/identity.py` Komuta JWT (ES256) · `auth.py` scrypt password, session version, protection switch, setup code · `stores.py` secret/settings stores
+- `stack_ui/assets/` design language (CSS/JS/icons), `login`/`setup`/`message` pages, `example/` (overview, access, components)
+- `tests/`, `examples/ui_stack.py`, `scripts/sync-ui.sh`, `skills-shared/` (for stacks), `.claude/skills/`
 
-## Komutlar (doğrulandı)
+## Commands (verified)
 
-- Kurulum: `uv venv --python 3.12 && uv pip install -e ../stack-kit -e ".[dev]"`
+- Setup: `uv venv --python 3.12 && uv pip install -e ../stack-kit -e ".[dev]"`
 - Test: `.venv/bin/python -m pytest -q`
-- Örnek: `BRIDGE_TOKEN=dev-token-change-me-0123456789 DATA_DIR=/tmp/ui-demo-data .venv/bin/python examples/ui_stack.py`
+- Example: `BRIDGE_TOKEN=dev-token-change-me-0123456789 DATA_DIR=/tmp/ui-demo-data .venv/bin/python examples/ui_stack.py`
 - Vendor: `scripts/sync-ui.sh <stack-repo> [--skills]`
 
-## Asla yapma
+## Never do
 
-- Parola/token/kurulum kodunu yanıt, hata veya log'a yazmak (tek istisna: kurulum kodu başlangıç log'una bir kez).
-- Güvenli varsayılanı gevşetmek (kimliksiz panel), CSRF'yi atlamak, sırları API'den geri döndürmek.
-- Satır içi script/style, dış CDN/yazı tipi; altın/kahve/turuncu/bej/mor renk.
-- `stack_kit` içine panel kodu koymak; git commit/push.
+- Write the password/token/setup code to a response, error or log (the one exception: the setup code goes to the startup log once).
+- Loosen the secure default (a panel without identity), skip CSRF, or return secrets from the API.
+- Inline script/style, an external CDN/web font; gold/brown/orange/beige/purple colours.
+- Put panel code inside `stack_kit`; git commit/push.

@@ -1,50 +1,51 @@
-# Güvenlik — komuta-stack-ui
+English · [Türkçe](tr/SECURITY.md)
 
-## Tehdit modeli
+# Security — komuta-stack-ui
 
-Servis internete açıktır ve **linki bilen herkes** adrese ulaşabilir. Panel (`/ui`) ve makine yolları (`/bridge/*`, `/mcp`, `/hook/*`, çekirdek `stack_kit`) kendi korumalarına dayanır; ağ konumuna veya gizli adrese güvenilmez.
+## Threat model
 
-- Panelin varsayılanı kapalıdır: kimlik yoksa 403 (komuta) veya giriş/kurulum (parola).
-- Makine yollarının korumaları (token, HMAC) panelden bağımsız çalışır; yüzeyler köprü kapısıyla tümden kapatılabilir (404).
-- Parola, token, kurulum kodu hiçbir yanıt/hata/manifest çıktısında görünmez. **Tek istisna:** kurulum kodu günlüğe yazılır (açılışta ve kurulum sayfası açıldığında en sık 5 dakikada bir) (Komuta konsolu → Loglar); günlük erişimi olan herkes ilk kurulumu yapabilir, bu yüzden kodu kullandıktan sonra hemen panelde parolanızı belirleyin.
+The service is open to the internet and **anyone who knows the link** can reach the address. The panel (`/ui`) and the machine paths (`/bridge/*`, `/mcp`, `/hook/*`, the core `stack_kit`) rely on their own protections; neither network location nor a secret address is trusted.
 
-## İlk kurulum
+- The panel is closed by default: without identity, 403 (komuta) or sign-in/setup (password).
+- The protections of the machine paths (token, HMAC) work independently of the panel; the surfaces can be closed entirely with the bridge gate (404).
+- The password, token and setup code appear in no response/error/manifest output. **The only exception:** the setup code is written to the log (at startup, and when the setup page is opened, at most every 5 minutes) (Komuta console → Loglar, i.e. Logs); anyone with log access can do the first setup, so set your password in the panel right after you use the code.
 
-- Kurulum kodu: 12 karakter, `secrets.choice` ile (yaklaşık 60 bit), tek kullanımlık, süreç başına yeni; sabit zamanlı karşılaştırma; IP başına 15 dk'da 5 hata → 429; süreç toplamı 200 hata → 15 dk süreli kilit (423). Süresiz kilit yoktur; yeniden başlatma yeni kod üretir.
-- `UI_SETUP_CODE` ile kendi kodunuzu verebilirsiniz (günlüğe yazılmaz).
-- Kurulum beklerken `/ui/setup` açılınca kod yeniden log'a yazılabilir (en sık `UI_SETUP_CODE_RELOG_SECONDS`, varsayılan 5 dk, süreç geneli). Bu, kodu günlüğe erişimi olanlara yeniden gösterir; yanıtlara/sayfaya asla girmez. Günlük erişimi olan herkes kurulumu yapabileceğinden kodu görünce hemen parolayı belirleyin; `UI_SETUP_CODE` kullanırsanız kod hiç log'lanmaz.
-- Parola: ≥ 10 karakter, yaygın/tekdüze parola reddi; `hashlib.scrypt(n=2^14, r=8, p=1, dklen=32)`, 16 bayt rastgele tuz; `DATA_DIR/ui-auth.json` izin 600, atomik yazım. Düz metin saklanmaz, log'lanmaz.
-- Parola değişimi ve "tüm oturumları kapat" oturum sürümünü artırır: imzalı tüm çerezler geçersiz olur.
+## First-time setup
 
-## Korumayı kapatma
+- Setup code: 12 characters, via `secrets.choice` (about 60 bits), single-use, new per process; constant-time comparison; 5 failures per IP in 15 min → 429; 200 failures in total across the process → a 15-minute lock (423). There is no indefinite lock; a restart generates a new code.
+- You can supply your own code with `UI_SETUP_CODE` (it is not written to the log).
+- While waiting for setup, when `/ui/setup` is opened the code can be written to the log again (at most every `UI_SETUP_CODE_RELOG_SECONDS`, default 5 min, process-wide). This shows the code again to those with log access; it never enters responses or the page. Since anyone with log access can do the setup, set the password right after you see the code; if you use `UI_SETUP_CODE`, the code is never logged.
+- Password: ≥ 10 characters, common/uniform passwords are rejected; `hashlib.scrypt(n=2^14, r=8, p=1, dklen=32)`, 16-byte random salt; `DATA_DIR/ui-auth.json` mode 600, atomic write. Plain text is not stored or logged.
+- A password change and "close all sessions" increase the session version: all signed cookies become invalid.
 
-Varsayılan açık. Kapatmak: girişli oturum + mevcut parola + `KORUMAYI KAPAT` ifadesi. Kapalıyken: her sayfada kırmızı bant, her açılışta log uyarısı, denetim kaydı, kimlik/parola ayarları anonimce değiştirilemez, yazma uçlarında CSRF + Origin sürer. `UI_FORCE_PROTECTION=1` kapatmayı tamamen yasaklar (dosya kurcalansa da koruma açık sayılır). Önerilmez: yalnız güvenilir, kapalı ağda kullanın.
+## Switching protection off
 
-## Köprü kapısı (panelden)
+On by default. To switch it off: a signed-in session + the current password + the phrase `KORUMAYI KAPAT` (Turkish for "turn protection off"). While off: a red banner on every page, a log warning at every startup, an audit record, identity/password settings cannot be changed anonymously, and CSRF + Origin still apply on write endpoints. `UI_FORCE_PROTECTION=1` forbids switching it off entirely (even if the file is tampered with, protection counts as on). Not recommended: use only on a trusted, closed network.
 
-Çekirdekteki `BridgeGate`'in panel uçları: kimlikli + CSRF'li. Yeni token/hook sırrı yalnız o yanıtta bir kez döner; token için yalnız `sha256(tuz:token)` saklanır (sabit zamanlı doğrulama), hook sırrı HMAC için gerekli olduğundan 600 izinli dosyada durur ama geri gösterilmez. Her değişiklik denetim kaydında.
+## Bridge gate (from the panel)
 
-## Panel genel korumaları
+The panel endpoints of the core's `BridgeGate`: authenticated + CSRF. A new token/hook secret is returned once, only in that response; for the token only `sha256(salt:token)` is stored (constant-time verification), and the hook secret, being needed for HMAC, sits in a mode-600 file but is never shown again. Every change is in the audit record.
 
-- **Varsayılan güvenli:** `UI_AUTH=komuta`; geçerli bir Komuta kimliği yoksa arayüz 403 döner. Yanlış yapılandırma (bilinmeyen mod, eksik `UI_PASSWORD`, `cryptography` yok, `off` ama `UI_ALLOW_INSECURE` yok) arayüzü kapatır.
-- **Komuta kimliği:** yalnız `x-komuta-identity` JWT'sine güvenilir: ES256 (başka alg reddedilir), yayımlanan JWKS'teki `kid`, `iss=komuta-access`, `aud` = servisin host'u, `exp`/`nbf`/`sid`/`sub`, ömür ≤ 15 dk. `x-komuta-user-id`/`-email` başlıkları **yok sayılır**. Komuta'nın edge'i dışından doğrudan servise ulaşılabiliyorsa bile imzasız/başka servise ait kimlik geçmez.
-- **`aud` için host:** sıra `UI_ALLOWED_HOSTS` → `UI_PUBLIC_URL` host'u → istek `Host` başlığı. Giriş ağ geçidi `Host`'a göre yönlendirdiği için dış istemci başka bir servisin host'unu bu servise taşıyamaz; dahili bir çağıran `Host`'u sahtelese bile token'ın `aud`'u eşleşmelidir. `X-Forwarded-Host` istemci kontrolünde olduğundan varsayılan olarak **yok sayılır** (sızma testi: başka bir Komuta servisinin geçerli kimliği bu başlıkla kabul ediliyordu; düzeltildi). Yalnız onu kendisi yazan bir vekil arkasında `UI_TRUST_FORWARDED_HOST=1`. Yine de **`UI_ALLOWED_HOSTS`'u servisinizin public host'u ile verin**; verilmezse açılışta uyarı log'u ve panelde bilgi bandı çıkar.
-- **Komuta yol kuralları (önerilen):** giriş koruması açık, kimlik iletme açık; şu yollar girişten **muaf** (makine yolları, kendi korumaları sürer): `/health` (açık), `/bridge/` (Bearer token), `/mcp` (Bearer token), `/hook/` (HMAC/token). `/ui` ve `/ui/api` girişli kalır.
-- **Parola modu:** imzalı HttpOnly + SameSite=Strict çerez (HTTPS'te Secure), sabit zamanlı karşılaştırma, IP başına 5 dk'da 5 deneme, parola değişince tüm oturumlar düşer, çıkış oturumu iptal eder.
-- **CSRF:** `/ui/api` üzerindeki POST/PUT/PATCH/DELETE çift gönderim (`X-CSRF-Token` = `skui_csrf` çerezi) ve aynı-host `Origin`/`Referer` ister (komuta modunda da: tarayıcı Komuta oturum çerezini kendiliğinden gönderdiği için).
-- **Başlıklar:** sıkı CSP (satır içi script/style yok, `frame-ancestors 'none'`), `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: same-origin`; `/ui/api` yanıtları `no-store`.
-- **Gizli değerler:** arayüzden girilen sırlar `DATA_DIR/ui-secrets.json` (izin 600, atomik yazım) içinde durur, hiçbir API değerini döndürmez (yalnız `…son4`), log'da maskelenir. Disk şifrelenmez: `DATA_DIR`'i yalnız servis kullanıcısı okuyabilmeli; yedeklerde bu dosyayı sır gibi koruyun.
-- **Ayarlar:** şema doğrulamalı; her değişiklik denetim kaydına (kim, ne zaman, eski, yeni) yazılır.
-- **Statik dosyalar:** yalnız `static_dir` içinden; `.` ile başlayan dosyalar ve dizin dışına çıkış reddedilir.
+## General panel protections
 
-## Bilinen sınırlar
+- **Secure by default:** `UI_AUTH=komuta`; without a valid Komuta identity the UI returns 403. A wrong configuration (unknown mode, missing `UI_PASSWORD`, no `cryptography`, `off` without `UI_ALLOW_INSECURE`) closes the UI.
+- **Komuta identity:** only the `x-komuta-identity` JWT is trusted: ES256 (any other alg is rejected), a `kid` in the published JWKS, `iss=komuta-access`, `aud` = the service's host, `exp`/`nbf`/`sid`/`sub`, lifetime ≤ 15 min. The `x-komuta-user-id`/`-email` headers are **ignored**. Even if the service can be reached directly from outside Komuta's edge, an unsigned identity, or one belonging to another service, does not pass.
+- **Host for `aud`:** in order `UI_ALLOWED_HOSTS` → the host of `UI_PUBLIC_URL` → the request `Host` header. Because the entry gateway routes by `Host`, an outside client cannot carry another service's host to this service; even if an internal caller forges `Host`, the token's `aud` must match. `X-Forwarded-Host` is **ignored** by default because the client controls it (penetration test: another Komuta service's valid identity was accepted with this header; fixed). Use `UI_TRUST_FORWARDED_HOST=1` only behind a proxy that writes it itself. Still, **give `UI_ALLOWED_HOSTS` your service's public host**; if not given, a warning log appears at startup and an info banner in the panel.
+- **Komuta path rules (recommended):** sign-in protection on, identity forwarding on; these paths are **exempt** from sign-in (machine paths, their own protections remain): `/health` (open), `/bridge/` (Bearer token), `/mcp` (Bearer token), `/hook/` (HMAC/token). `/ui` and `/ui/api` stay behind sign-in.
+- **Password mode:** a signed HttpOnly + SameSite=Strict cookie (Secure on HTTPS), constant-time comparison, 5 attempts per IP in 5 min, all sessions drop when the password changes, sign-out revokes the session.
+- **CSRF:** POST/PUT/PATCH/DELETE on `/ui/api` require double submit (`X-CSRF-Token` = the `skui_csrf` cookie) and a same-host `Origin`/`Referer` (in komuta mode too: because the browser sends the Komuta session cookie by itself).
+- **Headers:** strict CSP (no inline script/style, `frame-ancestors 'none'`), `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: same-origin`; `/ui/api` responses are `no-store`.
+- **Secret values:** secrets entered from the UI live in `DATA_DIR/ui-secrets.json` (mode 600, atomic write), no API returns the value (only `…son4`, i.e. the last 4 characters), and they are masked in the log. The disk is not encrypted: `DATA_DIR` must be readable only by the service user; protect this file like a secret in backups.
+- **Settings:** schema-validated; every change is written to the audit record (who, when, old, new).
+- **Static files:** only from inside `static_dir`; files starting with `.` and escaping the directory are rejected.
 
-- Kimlik token'ında `iat` yoksa kalan geçerlilik ≤ 10 dk olmalıdır (uzun ömürlü token reddedilir).
-- Oturum iptal listesi, hız sınırı sayaçları ve kurulum kilidi bellektedir (yeniden başlatmada sıfırlanır; oturum sürümü ise kalıcıdır).
-- Tek yönetici rolü; kullanıcı/rol ayrımı yok.
-- `DATA_DIR` diski şifrelenmez; yedekleri sır gibi koruyun.
+## Known limits
 
+- If the identity token has no `iat`, the remaining validity must be ≤ 10 min (a long-lived token is rejected).
+- The session revocation list, the rate-limit counters and the setup lock are in memory (reset on restart; the session version is persistent).
+- A single admin role; no user/role separation.
+- The `DATA_DIR` disk is not encrypted; protect backups like a secret.
 
-## Oturum anahtarı
+## Session key
 
-`UI_SESSION_SECRET` verilmezse rastgele bir anahtar `DATA_DIR/ui-session.key` dosyasına (izin 600) yazılır ve yeniden başlatmalar ile sürüm geçişleri boyunca korunur; oturumlar düşmez. Parola değişince (veya anahtar silinince) tüm oturumlar geçersiz olur. Yazılabilir bir veri dizini yoksa anahtar süreç başına üretilir ve oturumlar yeniden başlatmada biter.
+If `UI_SESSION_SECRET` is not given, a random key is written to `DATA_DIR/ui-session.key` (mode 600) and kept across restarts and version upgrades; sessions do not drop. When the password changes (or the key is deleted), all sessions become invalid. If there is no writable data directory, the key is generated per process and sessions end on restart.

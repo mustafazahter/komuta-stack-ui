@@ -4,53 +4,53 @@
 
 # 🖥️ komuta-stack-ui
 
-**Komuta stack'leri için isteğe bağlı, küçük ve şık yönetim paneli (`/ui`).**
-Komuta girişi veya parola, ilk kurulum kodu, CSRF, sıkı CSP, ayar ve yalnız-yazılır sır depoları, köprü kapısı paneli, ortak tasarım dili.
+**Optional, small and elegant admin panel (`/ui`) for Komuta stacks.**
+Komuta sign-in or password, a one-time setup code, CSRF, strict CSP, settings and write-only secret stores, a bridge-gate panel, a shared design language.
 
 [![Python 3.12](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![needs komuta-stack-kit](https://img.shields.io/badge/needs-komuta--stack--kit-0A7EA4)](../stack-kit)
 [![zero build](https://img.shields.io/badge/build-none-success)](docs/UI.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-[English](README.en.md) · [Kılavuz](docs/UI.md) · [Güvenlik](docs/SECURITY.md) · [Geçiş](docs/MIGRATION.md)
+English · [Türkçe](README.tr.md) · [Guide](docs/UI.md) · [Security](docs/SECURITY.md) · [Migration](docs/MIGRATION.md)
 
 </div>
 
 ---
 
-Çekirdek kütüphane [`komuta-stack-kit`](../stack-kit) panelsizdir; panel gerekiyorsa bu paketi ekleyin. `stack_ui`, `stack_kit`'e bağımlıdır (tersi değil). Derleme adımı ve dış istek yoktur (CDN, yazı tipi yok).
+The core library [`komuta-stack-kit`](../stack-kit) has no panel; add this package when you need one. `stack_ui` depends on `stack_kit` (not the reverse). There is no build step and no external requests (no CDN, no web fonts).
 
-## İçindekiler
+## Contents
 
-- [Ne var?](#ne-var)
-- [Hızlı başlangıç](#hızlı-başlangıç)
-- [Kimlik modları](#kimlik-modları)
-- [Stack reposuna ekleme](#stack-reposuna-ekleme)
-- [Test](#test)
-- [SSS](#sss)
+- [What is in it?](#what-is-in-it)
+- [Quick start](#quick-start)
+- [Auth modes](#auth-modes)
+- [Adding it to a stack repo](#adding-it-to-a-stack-repo)
+- [Tests](#tests)
+- [FAQ](#faq)
 
-## Ne var?
+## What is in it?
 
 | | |
 |---|---|
-| 🔐 Kimlik | `komuta` (Komuta'nın `x-komuta-identity` ES256 JWT'si), `password` (ilk kurulum kodu + scrypt), `auto`, `off` (yalnız yerel) |
-| 🛡️ Güvenli varsayılan | kimlik yoksa kapalı; CSRF, `Origin`, sıkı CSP, hız sınırları, sabit zamanlı karşılaştırmalar |
-| 🧯 Koruma anahtarı | parola + `KORUMAYI KAPAT` ile kapatılır, kapalıyken kırmızı bant; `UI_FORCE_PROTECTION=1` yasaklar |
-| 🔌 Köprü kapısı | `/bridge`, `/mcp`, `/hook` aç/kapat, token ve webhook sırrı bir kez gösterilir (çekirdekteki `BridgeGate`) |
-| 🗝️ Depolar | ayarlar (env'i ezer, denetim kaydı), yalnız-yazılır sırlar (izin 600, `…son4`) |
-| 🎨 Tasarım dili | `komuta-ui.css` + `komuta-ui.js`: açık/koyu tema, platin/çelik mavisi, mobil alt menü, erişilebilirlik |
+| 🔐 Auth | `komuta` (Komuta's `x-komuta-identity` ES256 JWT), `password` (one-time setup code + scrypt), `auto`, `off` (local only) |
+| 🛡️ Secure by default | closed without identity; CSRF, `Origin`, strict CSP, rate limits, constant-time comparisons |
+| 🧯 Protection switch | switched off with the password + `KORUMAYI KAPAT`, red banner while off; `UI_FORCE_PROTECTION=1` forbids it |
+| 🔌 Bridge gate | `/bridge`, `/mcp`, `/hook` on/off, token and webhook secret shown once (the core's `BridgeGate`) |
+| 🗝️ Stores | settings (override env, audit record), write-only secrets (mode 600, `…son4`) |
+| 🎨 Design language | `komuta-ui.css` + `komuta-ui.js`: light/dark theme, platinum/steel blue, mobile bottom menu, accessibility |
 
-## Hızlı başlangıç
+## Quick start
 
 ```python
 from stack_kit import create_app
 from stack_ui import mount_ui
 
 app = create_app(stack)
-mount_ui(app, stack, title="Benim stack'im", static_dir="ui", default_auth="password")
+mount_ui(app, stack, title="My stack", static_dir="ui", default_auth="password")
 ```
 
-Örneği çalıştırın (bu makinede doğrulandı):
+Run the example (verified on this machine):
 
 ```bash
 cd stack-ui
@@ -59,51 +59,51 @@ uv pip install -e ../stack-kit -e ".[dev]"
 BRIDGE_TOKEN=dev-token-change-me-0123456789 DATA_DIR=/tmp/ui-demo-data .venv/bin/python examples/ui_stack.py
 ```
 
-`http://127.0.0.1:8080/ui/` → **İlk kurulum**: kurulum kodunu sürecin günlüğünden (`Kurulum kodu / setup code ...: XXXX-XXXX-XXXX`) alın, parolanızı belirleyin. Komuta'da kod, servisin **Loglar** sekmesindedir.
+`http://127.0.0.1:8080/ui/` → **First-time setup**: take the setup code from the process log (`Kurulum kodu / setup code ...: XXXX-XXXX-XXXX`) and set your password (≥ 10 characters, stored as an scrypt hash). On Komuta the code is in the service's **Loglar** (Logs) tab.
 
-## Kimlik modları
+## Auth modes
 
-| `UI_AUTH` (yoksa `default_auth`) | Ne zaman |
+| `UI_AUTH` (or `default_auth` when unset) | When |
 |---|---|
-| `komuta` (varsayılan) | Komuta'da giriş korumalı yayın; makine yolları (`/health`, `/bridge/`, `/mcp`, `/hook/`) girişsiz, kendi token'larıyla |
-| `password` | kendi sunucunuz; `UI_PASSWORD` yoksa ilk kurulum |
-| `auto` | Komuta kimliği varsa o, yoksa parola |
-| `off` | yalnız yerel deneme, `UI_ALLOW_INSECURE=1` ile |
+| `komuta` (default) | published on Komuta with sign-in protection; machine paths (`/health`, `/bridge/`, `/mcp`, `/hook/`) without sign-in, with their own tokens |
+| `password` | your own server; first-time setup if there is no `UI_PASSWORD` |
+| `auto` | Komuta identity if present, otherwise password |
+| `off` | local trials only, with `UI_ALLOW_INSECURE=1` |
 
-Ayrıntı ve tüm ortam değişkenleri: [docs/UI.md](docs/UI.md).
+Details and all environment variables: [docs/UI.md](docs/UI.md).
 
-## Stack reposuna ekleme
+## Adding it to a stack repo
 
 ```bash
-../stack-kit/scripts/sync-kit.sh ../ai-bot               # çekirdek
-scripts/sync-ui.sh ../ai-bot --skills                    # panel + add-ui-page, configure-access skill'leri
+../stack-kit/scripts/sync-kit.sh ../ai-bot               # core
+scripts/sync-ui.sh ../ai-bot --skills                    # panel + the add-ui-page and configure-access skills
 ```
 
-Stack'in `requirements.txt`'ine `cryptography>=42` ekleyin. Var olan ve farklılaşmış bir skill ezilmez; yeni sürüm `SKILL.md.ui-new` olarak yanına bırakılır.
+Add `cryptography>=42` to the stack's `requirements.txt`. An existing skill that has diverged is not overwritten; the new version is left next to it as `SKILL.md.ui-new`.
 
-## Test
+## Tests
 
 ```bash
 .venv/bin/python -m pytest -q
 ```
 
-## SSS
+## FAQ
 
-<details><summary><b>Parolamı unuttum.</b></summary>
+<details><summary><b>I forgot my password.</b></summary>
 
-Parolayı unuttunuz: giriş sayfasında **Parolamı unuttum**'a basın (`/ui/reset`). Servis günlüğüne (Komuta konsolu → Loglar, `sıfırlama` diye aratın) tek kullanımlık, 15 dakika geçerli bir kod yazılır; kodu ve yeni parolayı girin, kaydedince tüm eski oturumlar kapanır. Parola `UI_PASSWORD` ortam değişkeninden geliyorsa orada değiştirin.
+On the sign-in page press **Parolamı unuttum** ("I forgot my password", `/ui/reset`). A single-use code, valid for 15 minutes, is written to the service log (Komuta console → Loglar, search for `sıfırlama`); enter the code and the new password, and on save all old sessions are closed. If the password comes from the `UI_PASSWORD` environment variable, change it there.
 </details>
 
-<details><summary><b>Kurulum kodu neden günlükte?</b></summary>
+<details><summary><b>Why is the setup code in the log?</b></summary>
 
-Linki ilk bulan kişinin paneli ele geçirmemesi için: kodu yalnız servisin günlüğünü görebilen (Komuta hesabınız) bilir. Kod tek kullanımlıktır ve her yeniden başlatmada değişir.
+So that whoever finds the link first cannot take over the panel: only someone who can see the service's log (your Komuta account) knows the code. The code is single-use and changes on every restart.
 </details>
 
-<details><summary><b>Çekirdek kit bu paket olmadan çalışır mı?</b></summary>
+<details><summary><b>Does the core kit work without this package?</b></summary>
 
-Evet. `stack_kit` paneli hiç bilmez; köprü kapısı CLI ile de yönetilir (`python -m stack_kit gate ...`).
+Yes. `stack_kit` knows nothing about the panel; the bridge gate can also be managed with the CLI (`python -m stack_kit gate ...`).
 </details>
 
-## Lisans
+## License
 
 [MIT](LICENSE)
