@@ -91,7 +91,7 @@ Stack'in `requirements.txt`'ine `cryptography>=42` ekleyin. Var olan ve farklıl
 
 <details><summary><b>Parolamı unuttum.</b></summary>
 
-Servisi durdurun, `DATA_DIR/ui-auth.json` dosyasını silin ve başlatın; günlükte yeni bir kurulum kodu çıkar.
+Parolayı unuttunuz: giriş sayfasında **Parolamı unuttum**'a basın (`/ui/reset`). Servis günlüğüne (Komuta konsolu → Loglar, `sıfırlama` diye aratın) tek kullanımlık, 15 dakika geçerli bir kod yazılır; kodu ve yeni parolayı girin, kaydedince tüm eski oturumlar kapanır. Parola `UI_PASSWORD` ortam değişkeninden geliyorsa orada değiştirin.
 </details>
 
 <details><summary><b>Kurulum kodu neden günlükte?</b></summary>

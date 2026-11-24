@@ -76,7 +76,7 @@ Komuta tarafı (konsol veya Komuta MCP; manifestte ifade edilemez): servis için
 - Parola kuralı: en az 10 karakter, yaygın zayıf parolalar ve tekdüze diziler reddedilir. Parola `hashlib.scrypt` (`n=2^14, r=8, p=1`, 16 bayt tuz, 32 bayt çıktı) ile özetlenip `DATA_DIR/ui-auth.json` (izin 600) içinde saklanır; düz metin hiçbir yerde tutulmaz. Kodu doğru, parolası zayıf deneme kodu harcamaz.
 - Kurulum bitince kullanıcı oturum açmış olarak (`next` ve `#rota` korunarak) panele girer.
 - `UI_PASSWORD` verilirse ilk kurulum atlanır ve parola yalnız env'den değişir.
-- Parolayı unuttunuz: servisi durdurun, `DATA_DIR/ui-auth.json`'u silin, başlatın → yeni kurulum kodu.
+- Parolayı unuttunuz: giriş sayfasında **Parolamı unuttum**'a basın (`/ui/reset`). Servis günlüğüne (Komuta konsolu → Loglar, `sıfırlama` diye aratın) tek kullanımlık, 15 dakika geçerli bir kod yazılır; kodu ve yeni parolayı girin, kaydedince tüm eski oturumlar kapanır. Parola `UI_PASSWORD` ortam değişkeninden geliyorsa orada değiştirin. Kod bellektedir ve yalnız günlükte görünür; açık sayfa kodu göstermez; geçerli kod dışarıdan sayfa açılarak değiştirilemez (aynı kod en çok 30 sn'de bir günlüğe yeniden yazılır); yanlış kodlar IP başına sınırlanır (900 sn'de 5), toplam 200 hatada kilitlenir. Ayarlar: `UI_RESET_CODE_TTL` (900 sn), `UI_RESET_CODE_RELOG_SECONDS` (30 sn). Uçlar: `GET/POST /ui/reset`.
 
 **Parola değiştirme ve oturumlar.** `POST /ui/api/auth/password` (`{"current", "new"}`; saklı parola yoksa — ör. Komuta kullanıcısı ilk kez belirliyorsa — yalnız `new`). Değişince oturum sürümü artar: diğer **tüm** oturumlar düşer, değiştiren yeni çerez alır. `POST /ui/api/auth/sessions/revoke` herkesi (kendisi dahil) çıkarır.
 
@@ -280,6 +280,8 @@ Erişilebilirlik: metin kontrastı AA (vurgu beyazda 7:1, ikincil metin 5.2:1+),
 | `UI_AUTH` | `mount_ui(default_auth)` → `komuta` | `komuta`, `password`, `auto`, `off` |
 | `UI_SETUP_CODE` | rastgele (günlükte) | ilk kurulum kodu (verilirse log'lanmaz) |
 | `UI_SETUP_CODE_RELOG_SECONDS` | `300` | kurulum sayfası açılınca kodu yeniden log'lama aralığı (süreç geneli) |
+| `UI_RESET_CODE_TTL` | `900` | parola sıfırlama kodunun geçerlilik süresi (sn, tek kullanım) |
+| `UI_RESET_CODE_RELOG_SECONDS` | `30` | geçerli sıfırlama kodunu log'a yeniden yazma aralığı (sn) |
 | `UI_FORCE_PROTECTION` | `false` | korumayı kapatmayı yasaklar |
 | `UI_PUBLIC_URL` | — | panelin/servisin güvenilir dış adresi (hızlı bağlantı prompt'u) |
 | `UI_ALLOW_INSECURE` | `false` | `off` modunu açmak için zorunlu |

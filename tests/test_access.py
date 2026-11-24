@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import re
+import time
 import stat
 
 import pytest
@@ -420,3 +421,114 @@ def test_sessions_survive_a_restart_with_the_same_data_dir(tmp_path):
         for k, v in cookies.items():
             second.cookies.set(k, v)
         assert second.get("/ui/api/me").status_code == 200  # still signed in after the "restart"
+
+
+# --------------------------------------------------------------------------- forgotten password (reset code from the log)
+
+NEW_PASSWORD = "mavi-bulut-77-deniz"
+
+
+def with_password(tmp_path):
+    app, runtime = make_app(tmp_path)
+    c = TestClient(app)
+    assert do_setup(c, runtime).status_code == 200
+    return app, runtime
+
+
+def reset_post(c, code, password=NEW_PASSWORD, password2=None):
+    return c.post("/ui/reset", json={"code": code, "password": password,
+                                     "password2": password if password2 is None else password2}, headers=origin(c))
+
+
+def test_reset_page_writes_a_code_to_the_log_and_never_shows_it(tmp_path, caplog):
+    caplog.set_level(logging.WARNING)
+    app, runtime = with_password(tmp_path)
+    anon = TestClient(app)
+    assert "/ui/reset" in anon.get("/ui/login").text            # the login page offers the way out
+    page = anon.get("/ui/reset")
+    assert page.status_code == 200 and "Sıfırlama kodu" in page.text
+    code = runtime.reset_code
+    assert code and code not in page.text                      # only the service log carries it
+    assert any(code in r.getMessage() and "password reset code" in r.getMessage() for r in caplog.records)
+    anon.get("/ui/reset")
+    assert runtime.reset_code == code                          # an outsider opening the page cannot rotate it
+
+
+def test_reset_sets_the_new_password_signs_everyone_out_and_the_code_is_single_use(tmp_path):
+    app, runtime = with_password(tmp_path)
+    other = TestClient(app)
+    other.get("/ui/login")
+    assert other.post("/ui/login", json={"password": STRONG}, headers=origin(other)).status_code == 200
+    assert other.get("/ui/api/auth").status_code == 200        # a signed-in session that must end
+
+    me = TestClient(app)
+    me.get("/ui/reset")
+    code = runtime.reset_code
+    assert reset_post(me, code, password2="baska-bir-parola-1").status_code == 422     # mismatch
+    weak = reset_post(me, code, password="1212121212")
+    assert weak.status_code == 422 and weak.json()["error"]["code"] == "weak_password" and weak.json()["error"]["message"]
+    assert runtime.reset_code == code                           # a rejected password does not burn the code
+    ok = reset_post(me, code.lower())                           # case does not matter
+    assert ok.status_code == 200 and ok.json()["ok"] is True
+    assert me.get("/ui/api/auth").status_code == 200            # signed in with the new password at once
+    assert other.get("/ui/api/auth").status_code == 401         # every earlier session is gone
+    fresh = TestClient(app)
+    fresh.get("/ui/login")
+    assert fresh.post("/ui/login", json={"password": STRONG}, headers=origin(fresh)).status_code == 401
+    assert fresh.post("/ui/login", json={"password": NEW_PASSWORD}, headers=origin(fresh)).status_code == 200
+    assert runtime.reset_code is None
+    assert reset_post(TestClient(app), code).status_code == 401  # single use
+    stored = json.loads((tmp_path / "ui-auth.json").read_text())
+    assert NEW_PASSWORD not in json.dumps(stored)               # only a scrypt hash is stored
+    assert stored["audit"][-1]["actor"] == "reset-code" and stored["audit"][-1]["action"] == "password.set"
+
+
+def test_reset_wrong_code_is_rate_limited_and_expired_code_is_replaced(tmp_path):
+    app, runtime = with_password(tmp_path)
+    c = TestClient(app)
+    c.get("/ui/reset")
+    code = runtime.reset_code
+    for _ in range(5):
+        assert reset_post(c, "AAAA-BBBB-CCCC").status_code == 401
+    assert reset_post(c, code).status_code == 429               # even the right code waits after repeated misses
+    (tmp_path / "second").mkdir()
+    app2, runtime2 = with_password(tmp_path / "second")
+    c2 = TestClient(app2)
+    c2.get("/ui/reset")
+    old = runtime2.reset_code
+    runtime2.reset_expires = time.time() - 1                    # the 15 minutes are over
+    assert reset_post(c2, old).status_code == 401
+    c2.get("/ui/reset")
+    assert runtime2.reset_code and runtime2.reset_code != old   # a new code was issued and logged
+
+
+def test_reset_is_only_for_a_password_set_in_the_ui(tmp_path):
+    # UI_PASSWORD from the environment: change it there
+    app, runtime = make_app(tmp_path, ui=UIConfig(auth_path=str(tmp_path / "a.json"), password="env-password-12345"))
+    c = TestClient(app)
+    assert "/ui/reset" not in c.get("/ui/login").text
+    page = c.get("/ui/reset")
+    assert page.status_code == 409 and "UI_PASSWORD" in page.text
+    assert reset_post(c, "AAAA-BBBB-CCCC").status_code == 409 and runtime.reset_code is None
+    # no password yet: first-time setup comes first
+    (tmp_path / "b").mkdir()
+    app2, _ = make_app(tmp_path / "b")
+    assert TestClient(app2).get("/ui/reset", follow_redirects=False).headers["location"] == "/ui/setup"
+    # Komuta sign-in has no password to reset
+    (tmp_path / "c").mkdir()
+    app3, _ = make_app(tmp_path / "c", default_auth="komuta")
+    assert TestClient(app3).get("/ui/reset", follow_redirects=False).headers["location"] == "/ui/"
+
+
+def test_reset_refuses_cross_origin_posts(tmp_path):
+    app, runtime = with_password(tmp_path)
+    c = TestClient(app)
+    c.get("/ui/reset")
+    r = c.post("/ui/reset", json={"code": runtime.reset_code, "password": NEW_PASSWORD, "password2": NEW_PASSWORD},
+               headers={"Origin": "https://evil.example"})
+    assert r.status_code == 403 and runtime.reset_code is not None
+
+
+def test_setup_page_script_names_every_failure(tmp_path):
+    js = (__import__("pathlib").Path(__import__("stack_ui").ASSETS_DIR) / "setup.js").read_text(encoding="utf-8")
+    assert "function problem(res, body)" in js and "HTTP" in js   # an answer without our error shape still says something
