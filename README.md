@@ -4,7 +4,7 @@
 
 # 🖥️ komuta-stack-ui
 
-**Optional, small and elegant admin panel (`/ui`) for Komuta stacks.**
+**Optional, small and elegant admin panel (`/ui`) for [Komuta](https://komuta.io) stacks.**
 Komuta sign-in or password, a one-time setup code, CSRF, strict CSP, settings and write-only secret stores, a bridge-gate panel, a shared design language.
 
 [![Komuta Stack](https://img.shields.io/badge/Komuta-Stack-0A7EA4)](https://komuta.io/docs/stacks/stacks)
@@ -67,7 +67,7 @@ BRIDGE_TOKEN=dev-token-change-me-0123456789 DATA_DIR=/tmp/ui-demo-data .venv/bin
 
 | `UI_AUTH` (or `default_auth` when unset) | When |
 |---|---|
-| `komuta` (default) | published on Komuta with sign-in protection; machine paths (`/health`, `/bridge/`, `/mcp`, `/hook/`) without sign-in, with their own tokens |
+| `komuta` (default) | published on Komuta with [sign-in protection](https://komuta.io/docs/services/stack-manifest-access); machine paths (`/health`, `/bridge/`, `/mcp`, `/hook/`) without sign-in, with their own tokens |
 | `password` | your own server; first-time setup if there is no `UI_PASSWORD` |
 | `auto` | Komuta identity if present, otherwise password |
 | `off` | local trials only, with `UI_ALLOW_INSECURE=1` |

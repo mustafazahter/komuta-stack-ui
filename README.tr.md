@@ -4,7 +4,7 @@
 
 # 🖥️ komuta-stack-ui
 
-**Komuta stack'leri için isteğe bağlı, küçük ve şık yönetim paneli (`/ui`).**
+**[Komuta](https://komuta.io/tr) stack'leri için isteğe bağlı, küçük ve şık yönetim paneli (`/ui`).**
 Komuta girişi veya parola, ilk kurulum kodu, CSRF, sıkı CSP, ayar ve yalnız-yazılır sır depoları, köprü kapısı paneli, ortak tasarım dili.
 
 [![Komuta Stack](https://img.shields.io/badge/Komuta-Stack-0A7EA4)](https://komuta.io/tr/docs/stacks/stacks)
@@ -67,7 +67,7 @@ BRIDGE_TOKEN=dev-token-change-me-0123456789 DATA_DIR=/tmp/ui-demo-data .venv/bin
 
 | `UI_AUTH` (yoksa `default_auth`) | Ne zaman |
 |---|---|
-| `komuta` (varsayılan) | Komuta'da giriş korumalı yayın; makine yolları (`/health`, `/bridge/`, `/mcp`, `/hook/`) girişsiz, kendi token'larıyla |
+| `komuta` (varsayılan) | Komuta'da [giriş korumalı](https://komuta.io/tr/docs/services/stack-manifest-access) yayın; makine yolları (`/health`, `/bridge/`, `/mcp`, `/hook/`) girişsiz, kendi token'larıyla |
 | `password` | kendi sunucunuz; `UI_PASSWORD` yoksa ilk kurulum |
 | `auto` | Komuta kimliği varsa o, yoksa parola |
 | `off` | yalnız yerel deneme, `UI_ALLOW_INSECURE=1` ile |
