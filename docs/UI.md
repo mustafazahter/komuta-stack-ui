@@ -62,7 +62,7 @@ The service is published on Komuta with sign-in protection, and Komuta forwards 
 
 The `cryptography` package is required (a komuta-stack-ui dependency; a stack that vendors it must add `cryptography` to `requirements.txt`); without it the UI stays closed and an error is logged.
 
-On the Komuta side (console or Komuta MCP; it cannot be expressed in the manifest): turn on sign-in for the service, turn on identity forwarding, and exempt the machine paths from sign-in: `/health`, `/bridge/`, `/mcp`, `/hook/`. These paths keep working with their own token/HMAC protection; `/ui` stays behind sign-in.
+On the Komuta side (set these in the console or with Komuta MCP): turn on sign-in for the service, turn on identity forwarding, and exempt the machine paths from sign-in: `/health`, `/bridge/`, `/mcp`, `/hook/`. These paths keep working with their own token/HMAC protection; `/ui` stays behind sign-in.
 
 ### Default mode: `default_auth`
 
@@ -70,11 +70,11 @@ If the `UI_AUTH` environment variable is not set, `mount_ui(..., default_auth=..
 
 ### `password` (self-hosters)
 
-**First-time setup.** If there is no `UI_PASSWORD` and no stored password, the panel opens the `/ui/setup` page. So that whoever finds the link first cannot take over the panel, the form asks for a **setup code**:
+**First-time setup.** If there is no `UI_PASSWORD` and no stored password, the panel opens the `/ui/setup` page. To keep the panel yours even if someone else finds the link first, the form asks for a **setup code**:
 
 - The code is written to the log **once** when the service starts: `Kurulum kodu / setup code (one-time, changes on restart): XXXX-XXXX-XXXX`. On Komuta: console → service → **Loglar** (Logs) tab. The code is 12 characters (`A-Z` and `2-9`, no look-alike characters), generated with `secrets`, single-use, and renewed on restart; it appears in no other log, response or error output. To supply your own code, use `UI_SETUP_CODE`.
 - Because the Komuta Logs tab shows the last few minutes by default, the code must stay findable later: while waiting for first-time setup, every time `/ui/setup` is opened, if at least `UI_SETUP_CODE_RELOG_SECONDS` (default 300) seconds have passed since the last write, the code is written to the log again in the same format (`Kurulum kodu / setup code: XXXX (kurulum sayfası açıldı)`). The interval is process-wide (refresh spam does not fill the log). The code goes only to the log: it never enters the page HTML, responses or the API. A code supplied with `UI_SETUP_CODE` is never logged; it is not logged after setup finishes either. The hint on the page: search for `kod` in Logs, pick a wide time range, and if you cannot find it, refresh the page. If `mount_ui(setup_hint=...)` is given, it is shown as an extra line on the setup page too.
-- The comparison is constant-time; case and dashes/spaces do not matter. 5 wrong attempts per IP in 15 min → 429; 200 wrong attempts in total across the process → setup is locked for **15 min** (423, `Retry-After`), then opens by itself. If you lose the code, or do not want to wait while the lock is on, restart the service: a new code is generated.
+- The comparison is constant-time; case and dashes/spaces do not matter. 5 wrong attempts per IP in 15 min → 429; 200 wrong attempts in total across the process → setup is locked for **15 min** (423, `Retry-After`), then opens by itself. To get a fresh code (for a lost code, or to skip waiting for the lock), restart the service.
 - Password rule: at least 10 characters; common weak passwords and uniform sequences are rejected. The password is hashed with `hashlib.scrypt` (`n=2^14, r=8, p=1`, 16-byte salt, 32-byte output) and stored in `DATA_DIR/ui-auth.json` (mode 600); plain text is kept nowhere. A correct code with a weak password does not spend the code.
 - When setup finishes, the user enters the panel signed in (`next` and `#route` are preserved).
 - If `UI_PASSWORD` is given, first-time setup is skipped and the password changes only through the env.
@@ -193,11 +193,11 @@ If you trigger a job that moves money from the UI, call the tool with `stack.cal
 | `/ui/`, `/ui/*` | Signed in; `static_dir` files (hidden `.` files and escaping the directory are rejected) |
 | `/ui/api/*` | Signed in + CSRF on state-changing requests; `Cache-Control: no-store` |
 
-On all `/ui` responses: `Content-Security-Policy` (`default-src 'self'`, **no** inline script/style, `frame-ancestors 'none'`), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `Permissions-Policy`, and `Strict-Transport-Security` on HTTPS. So `style="..."` and inline `<script>` **do not work** in pages: use a class for style and a separate `.js` file for code.
+On all `/ui` responses: `Content-Security-Policy` (`default-src 'self'`, **no** inline script/style, `frame-ancestors 'none'`), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `Permissions-Policy`, and `Strict-Transport-Security` on HTTPS. So in pages **use a class for style and a separate `.js` file for code** (CSP blocks `style="..."` and inline `<script>`).
 
 ## 5. Design tokens
 
-Look: plain, a mostly white light theme + a dark theme; the accent is **platinum / steel blue**. No gold, brown, orange, beige or purple; no serif type and no cards with a coloured left rule. System font stack (no external fonts), table numbers use `tabular-nums`.
+Look: plain, a mostly white light theme + a dark theme; the accent is **platinum / steel blue**. Colours stay in the platinum / steel-blue and neutral range, type is sans-serif, and cards carry a thin ring rather than a coloured left rule. System font stack (no external fonts), table numbers use `tabular-nums`.
 
 | Token | Light | Dark | Use |
 |---|---|---|---|
@@ -270,7 +270,7 @@ Accessibility: text contrast is AA (accent 7:1 on white, secondary text 5.2:1+),
 
 1. Create a folder in the stack repo (for example `ui/`) and pass `mount_ui(..., static_dir="ui")`.
 2. Copy `stack_ui/assets/example/index.html` as `ui/index.html`; keep the skeleton (sidebar, top bar, bottom menu) and change what is inside `<main class="content">`. Add the menu link **both** in `.nav` **and** in `.bottombar`.
-3. Write the page code in a separate file (`ui/bots.js`) and load it with `<script src="bots.js" defer></script>`. Do not write inline script/style (CSP blocks it).
+3. Write the page code in a separate file (`ui/bots.js`) and load it with `<script src="bots.js" defer></script>`. Keep script and style in separate files (CSP blocks inline ones).
 4. For data, write an `APIRouter`, use the `current_user` dependency and pass it with `mount_ui(api_router=...)`. Call it from the browser with `KUI.api("/bots")`.
 5. Money-moving/irreversible buttons: `KUI.confirm({danger: true})` + a `confirm=True` tool on the server.
 6. Test: set up `UIConfig(auth="password", password=...)` or `UIConfig(auth="off", allow_insecure=True)` with `TestClient` and call your endpoints (example: `tests/test_ui.py`).
@@ -308,7 +308,7 @@ mount_ui(app, stack, static_dir=Path(__file__).parent / "ui")      # ui/index.ht
 - Every request goes through the identity check first (except the sign-in page and `/ui/_kit/`).
 - The path is resolved, and requests that leave `static_dir` (`..`, `%2e%2e`, escaping via a symlink) get 404; files starting with `.` (`.env`, `.git`) are not served; directory requests go to `index.html`; `index=` changes the `/ui/` file.
 - The CSRF cookie is added to HTML responses; all responses get the security headers.
-- If you put the folder inside the Python package (`src/<package>/ui/`), give the path with `Path(__file__)`; do not use a relative path that depends on the working directory (in Docker `WORKDIR` may differ).
+- If you put the folder inside the Python package (`src/<package>/ui/`), give the path with `Path(__file__)` so it works from any working directory (in Docker `WORKDIR` may differ).
 - **If you need a custom pattern** (for example several folders, or falling back unknown paths to `index.html` in an SPA): add your own route **before** `mount_ui` and use the same protections:
 
 ```python
@@ -332,7 +332,7 @@ The route being under `/ui/` automatically brings the security headers (CSP etc.
 
 ## 11. Verifying endpoints
 
-Newer FastAPI versions (0.165 on this machine) do not list added routers as explicit routes in `app.routes` (an `_IncludedRouter` object comes back), so verifying by "listing the routes" is not reliable. Instead **call** the endpoints with `TestClient` (this example was run, and is also covered by `tests/test_ui_review.py::test_docs_verification_snippet`):
+Verify endpoints by **calling** them with `TestClient`: newer FastAPI versions (0.165 on this machine) return added routers in `app.routes` as an `_IncludedRouter` object rather than as explicit routes (this example was run, and is also covered by `tests/test_ui_review.py::test_docs_verification_snippet`):
 
 ```python
 from fastapi import APIRouter, Depends
@@ -371,4 +371,4 @@ mount_ui(app, stack, title="mt5 + ai", static_dir=UI_DIR, api_router=[
 
 - Gather the pages under a single `static_dir` (`ui/index.html`, `ui/mt5.html`, `ui/ai.html`, or `#/mt5`, `#/ai` routes in one page); put one tab per stack in the menu (`KUI.markNav` also marks hash routes).
 - Give the routers a prefix so they do not collide (`APIRouter(prefix="/mt5")`).
-- Limits: one title, one identity configuration (the `UI_*` variables are shared by both stacks), one session; `/ui/api/status` shows only the stack given to `mount_ui` (if the tools of both stacks are in the same `Stack` registry, both appear). If you need a separate title, a separate allow list or a separate password, publish them as two separate services. The settings/secret stores share the same `DATA_DIR`: give setting and secret names a stack prefix (`MT5_MAX_LOT`, `AI_LLM_API_KEY`).
+- Shared by both stacks: one title, one identity configuration (the `UI_*` variables), one session; `/ui/api/status` shows the stack given to `mount_ui` (if the tools of both stacks are in the same `Stack` registry, both appear). For a separate title, allow list or password, publish them as two separate services. The settings/secret stores share the same `DATA_DIR`: give setting and secret names a stack prefix (`MT5_MAX_LOT`, `AI_LLM_API_KEY`).

@@ -12,7 +12,7 @@ The service is open to the internet and **anyone who knows the link** can reach 
 
 ## First-time setup
 
-- Setup code: 12 characters, via `secrets.choice` (about 60 bits), single-use, new per process; constant-time comparison; 5 failures per IP in 15 min → 429; 200 failures in total across the process → a 15-minute lock (423). There is no indefinite lock; a restart generates a new code.
+- Setup code: 12 characters, via `secrets.choice` (about 60 bits), single-use, new per process; constant-time comparison; 5 failures per IP in 15 min → 429; 200 failures in total across the process → a 15-minute lock (423). The lock lifts by itself after 15 minutes; a restart generates a new code.
 - You can supply your own code with `UI_SETUP_CODE` (it is not written to the log).
 - While waiting for setup, when `/ui/setup` is opened the code can be written to the log again (at most every `UI_SETUP_CODE_RELOG_SECONDS`, default 5 min, process-wide). This shows the code again to those with log access; it never enters responses or the page. Since anyone with log access can do the setup, set the password right after you see the code; if you use `UI_SETUP_CODE`, the code is never logged.
 - Password: ≥ 10 characters, common/uniform passwords are rejected; `hashlib.scrypt(n=2^14, r=8, p=1, dklen=32)`, 16-byte random salt; `DATA_DIR/ui-auth.json` mode 600, atomic write. Plain text is not stored or logged.
@@ -39,13 +39,13 @@ The panel endpoints of the core's `BridgeGate`: authenticated + CSRF. A new toke
 - **Settings:** schema-validated; every change is written to the audit record (who, when, old, new).
 - **Static files:** only from inside `static_dir`; files starting with `.` and escaping the directory are rejected.
 
-## Known limits
+## Good to know
 
-- If the identity token has no `iat`, the remaining validity must be ≤ 10 min (a long-lived token is rejected).
-- The session revocation list, the rate-limit counters and the setup lock are in memory (reset on restart; the session version is persistent).
-- A single admin role; no user/role separation.
-- The `DATA_DIR` disk is not encrypted; protect backups like a secret.
+- An identity token without `iat` is accepted when its remaining validity is ≤ 10 min (long-lived tokens are rejected).
+- The session revocation list, the rate-limit counters and the setup lock live in memory until the next restart; the session version is persistent.
+- Everyone who signs in gets the same admin role; control who can sign in with `UI_ALLOWED_EMAILS` (komuta mode) or the password.
+- Files in `DATA_DIR` are stored unencrypted; protect the directory and its backups like a secret.
 
 ## Session key
 
-If `UI_SESSION_SECRET` is not given, a random key is written to `DATA_DIR/ui-session.key` (mode 600) and kept across restarts and version upgrades; sessions do not drop. When the password changes (or the key is deleted), all sessions become invalid. If there is no writable data directory, the key is generated per process and sessions end on restart.
+If `UI_SESSION_SECRET` is not given, a random key is written to `DATA_DIR/ui-session.key` (mode 600) and kept across restarts and version upgrades; sessions do not drop. When the password changes (or the key is deleted), all sessions become invalid. Without a writable data directory, the key is generated per process and sessions end on restart; give `UI_SESSION_SECRET` for persistent sessions.

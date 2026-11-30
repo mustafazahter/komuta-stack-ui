@@ -31,7 +31,7 @@ Add `cryptography>=42` to the stack's `requirements.txt` (needed for `UI_AUTH=ko
 ## Behaviour changes
 
 - The `UIConfig.auth` default is now `None` (= `mount_ui(default_auth=...)`, which itself defaults to `"komuta"`). Stacks that run with `UI_AUTH=komuta` (mt5-trader) work exactly as before.
-- With `UI_AUTH=password` and no `UI_PASSWORD`, the panel is no longer closed; it opens **first-time setup** (`/ui/setup` + the setup code in the log).
+- With `UI_AUTH=password` and no `UI_PASSWORD`, the panel now opens **first-time setup** (`/ui/setup` + the setup code in the log).
 - New: `default_auth="auto"`, password change, closing all sessions, switching protection off (`UI_FORCE_PROTECTION`), the bridge gate from the panel (`/ui/api/bridge`), the example `/ui/access.html`.
 - `create_app(..., gates=BridgeGate(...))` is in the core; by default everything is on.
-- New `mount_ui` options: `bridge_panel=False` (no bridge gate/token management from the panel, endpoints 404) and `allow_protection_off=False` (protection cannot be switched off). Both are recommended for stacks that move money (mt5-trader): `mount_ui(..., bridge_panel=False, allow_protection_off=False)`.
+- New `mount_ui` options: `bridge_panel=False` (bridge gate/token management stays out of the panel, endpoints 404) and `allow_protection_off=False` (protection stays always on). Both are recommended for stacks that move money (mt5-trader): `mount_ui(..., bridge_panel=False, allow_protection_off=False)`.

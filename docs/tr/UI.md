@@ -62,7 +62,7 @@ Servis Komuta'da giriş korumasıyla yayınlanır ve Komuta ziyaretçinin kimli�
 
 `cryptography` paketi gerekir (komuta-stack-ui bağımlılığı; vendor eden stack `requirements.txt`'e `cryptography` eklemeli); yoksa arayüz kapalı kalır ve log'a hata yazılır.
 
-Komuta tarafı (konsol veya Komuta MCP; manifestte ifade edilemez): servis için girişi açın, kimlik iletmeyi açın ve makine yollarını girişten muaf tutun: `/health`, `/bridge/`, `/mcp`, `/hook/`. Bu yollar kendi token/HMAC korumalarıyla çalışmaya devam eder; `/ui` girişli kalır.
+Komuta tarafı (bunları konsoldan veya Komuta MCP ile ayarlayın): servis için girişi açın, kimlik iletmeyi açın ve makine yollarını girişten muaf tutun: `/health`, `/bridge/`, `/mcp`, `/hook/`. Bu yollar kendi token/HMAC korumalarıyla çalışmaya devam eder; `/ui` girişli kalır.
 
 ### Varsayılan mod: `default_auth`
 
@@ -70,11 +70,11 @@ Komuta tarafı (konsol veya Komuta MCP; manifestte ifade edilemez): servis için
 
 ### `password` (kendi barındıranlar)
 
-**İlk kurulum.** `UI_PASSWORD` yoksa ve saklı parola yoksa panel `/ui/setup` sayfasını açar. Linki ilk bulan kişinin paneli ele geçirmemesi için form bir **kurulum kodu** ister:
+**İlk kurulum.** `UI_PASSWORD` yoksa ve saklı parola yoksa panel `/ui/setup` sayfasını açar. Linki başkası önce bulsa bile panel sizde kalsın diye form bir **kurulum kodu** ister:
 
 - Kod servis başlarken günlüğe **bir kez** yazılır: `Kurulum kodu / setup code (one-time, changes on restart): XXXX-XXXX-XXXX`. Komuta'da: konsol → servis → **Loglar** sekmesi. Kod 12 karakter (`A-Z` ve `2-9`, karışan harfler yok), `secrets` ile üretilir, tek kullanımlıktır, yeniden başlatınca yenilenir; başka hiçbir log/yanıt/hata çıktısında görünmez. Kendi kodunuzu vermek için `UI_SETUP_CODE`.
 - Komuta Loglar sekmesi varsayılan olarak son dakikaları gösterdiği için kod sonradan da bulunabilsin diye: ilk kurulum beklerken `/ui/setup` her açıldığında, son yazımdan en az `UI_SETUP_CODE_RELOG_SECONDS` (varsayılan 300) saniye geçtiyse kod aynı biçimde yeniden log'a yazılır (`Kurulum kodu / setup code: XXXX (kurulum sayfası açıldı)`). Süre süreç geneldir (yenileme spam'i log'u doldurmaz). Kod yalnız log'a gider: sayfa HTML'ine, yanıtlara, API'ye asla girmez. `UI_SETUP_CODE` ile verilen kod hiç log'lanmaz; kurulum bitince de log'lanmaz. Sayfadaki ipucu: Loglar'da `kod` diye arayın, zaman aralığını geniş seçin, bulamazsanız sayfayı yenileyin. `mount_ui(setup_hint=...)` verilirse ek satır olarak kurulum sayfasında da gösterilir.
-- Karşılaştırma sabit zamanlı; büyük/küçük harf ve tire/boşluk önemsiz. IP başına 15 dk'da 5 yanlış deneme → 429; süreç toplamında 200 yanlış → kurulum **15 dk** kilitlenir (423, `Retry-After`), sonra kendiliğinden açılır. Kodu kaybederseniz veya kilit sürerken beklemek istemezseniz servisi yeniden başlatın: yeni kod üretilir.
+- Karşılaştırma sabit zamanlı; büyük/küçük harf ve tire/boşluk önemsiz. IP başına 15 dk'da 5 yanlış deneme → 429; süreç toplamında 200 yanlış → kurulum **15 dk** kilitlenir (423, `Retry-After`), sonra kendiliğinden açılır. Yeni kod için (kod kaybolduysa ya da kilidi beklemeden devam etmek için) servisi yeniden başlatın.
 - Parola kuralı: en az 10 karakter, yaygın zayıf parolalar ve tekdüze diziler reddedilir. Parola `hashlib.scrypt` (`n=2^14, r=8, p=1`, 16 bayt tuz, 32 bayt çıktı) ile özetlenip `DATA_DIR/ui-auth.json` (izin 600) içinde saklanır; düz metin hiçbir yerde tutulmaz. Kodu doğru, parolası zayıf deneme kodu harcamaz.
 - Kurulum bitince kullanıcı oturum açmış olarak (`next` ve `#rota` korunarak) panele girer.
 - `UI_PASSWORD` verilirse ilk kurulum atlanır ve parola yalnız env'den değişir.
@@ -193,11 +193,11 @@ Para hareketi yapan bir işi arayüzden tetikliyorsanız aracı `stack.call(...)
 | `/ui/`, `/ui/*` | Girişli; `static_dir` dosyaları (gizli `.` dosyaları ve dizin dışına çıkış reddedilir) |
 | `/ui/api/*` | Girişli + durum değiştiren isteklerde CSRF; `Cache-Control: no-store` |
 
-Tüm `/ui` yanıtlarında: `Content-Security-Policy` (`default-src 'self'`, satır içi script/style **yok**, `frame-ancestors 'none'`), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `Permissions-Policy`, HTTPS'te `Strict-Transport-Security`. Bu yüzden sayfalarda `style="..."` ve satır içi `<script>` **çalışmaz**: stil için sınıf, kod için ayrı `.js` dosyası kullanın.
+Tüm `/ui` yanıtlarında: `Content-Security-Policy` (`default-src 'self'`, satır içi script/style **yok**, `frame-ancestors 'none'`), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `Permissions-Policy`, HTTPS'te `Strict-Transport-Security`. Bu yüzden sayfalarda **stil için sınıf, kod için ayrı `.js` dosyası kullanın** (CSP `style="..."` ve satır içi `<script>`'i engeller).
 
 ## 5. Tasarım belirteçleri
 
-Görünüm: sade, beyaz ağırlıklı açık tema + koyu tema; vurgu **platin / çelik mavisi**. Altın, kahve, turuncu, bej, mor yok; serif yazı ve soldan renkli çizgili kart yok. Sistem yazı tipi yığını (dış yazı tipi yok), tablo sayıları `tabular-nums`.
+Görünüm: sade, beyaz ağırlıklı açık tema + koyu tema; vurgu **platin / çelik mavisi**. Renkler platin / çelik mavisi ve nötr tonlarda kalır, yazı sans-serif'tir, kartlar soldan renkli çizgi yerine ince bir halka taşır. Sistem yazı tipi yığını (dış yazı tipi yok), tablo sayıları `tabular-nums`.
 
 | Belirteç | Açık | Koyu | Kullanım |
 |---|---|---|---|
@@ -270,7 +270,7 @@ Erişilebilirlik: metin kontrastı AA (vurgu beyazda 7:1, ikincil metin 5.2:1+),
 
 1. Stack reposunda bir klasör açın (ör. `ui/`) ve `mount_ui(..., static_dir="ui")` verin.
 2. `stack_ui/assets/example/index.html`'i `ui/index.html` olarak kopyalayın; iskeleti (yan menü, üst çubuk, alt menü) koruyun, `<main class="content">` içini değiştirin. Menüye bağlantıyı **hem** `.nav` **hem** `.bottombar` içine ekleyin.
-3. Sayfa kodunu ayrı dosyaya yazın (`ui/bots.js`) ve `<script src="bots.js" defer></script>` ile yükleyin. Satır içi script/style yazmayın (CSP engeller).
+3. Sayfa kodunu ayrı dosyaya yazın (`ui/bots.js`) ve `<script src="bots.js" defer></script>` ile yükleyin. Script ve stili ayrı dosyalarda tutun (CSP satır içi olanları engeller).
 4. Veri için `APIRouter` yazın, `current_user` bağımlılığını kullanın ve `mount_ui(api_router=...)` ile verin. Tarayıcıdan `KUI.api("/bots")` ile çağırın.
 5. Para hareketi/geri alınamaz düğmeler: `KUI.confirm({danger: true})` + sunucuda `confirm=True` aracı.
 6. Test: `TestClient` ile `UIConfig(auth="password", password=...)` veya `UIConfig(auth="off", allow_insecure=True)` kurup uçlarınızı çağırın (örnek: `tests/test_ui.py`).
@@ -308,7 +308,7 @@ mount_ui(app, stack, static_dir=Path(__file__).parent / "ui")      # ui/index.ht
 - Her istek önce kimlik denetiminden geçer (giriş sayfası ve `/ui/_kit/` hariç).
 - Yol çözülür ve `static_dir` dışına çıkan (`..`, `%2e%2e`, sembolik bağla dışarı) istekler 404 olur; `.` ile başlayan dosyalar (`.env`, `.git`) verilmez; dizin istekleri `index.html`'e gider; `index=` ile `/ui/` dosyası değiştirilir.
 - HTML yanıtlarına CSRF çerezi eklenir; tüm yanıtlar güvenlik başlıklarını alır.
-- Klasörü Python paketinin içine koyuyorsanız (`src/<paket>/ui/`), yolu `Path(__file__)` ile verin; çalışma dizinine bağlı göreli yol kullanmayın (Docker'da `WORKDIR` farklı olabilir).
+- Klasörü Python paketinin içine koyuyorsanız (`src/<paket>/ui/`), yolu `Path(__file__)` ile verin; böylece her çalışma dizininde çalışır (Docker'da `WORKDIR` farklı olabilir).
 - **Özel bir kalıp gerekiyorsa** (ör. birden çok klasör, SPA'da bilinmeyen yolları `index.html`'e düşürmek): `mount_ui`'den **önce** kendi rotanızı ekleyin ve aynı korumaları kullanın:
 
 ```python
@@ -332,7 +332,7 @@ Rotanın `/ui/` altında olması, güvenlik başlıklarını (CSP vb.) ve kimlik
 
 ## 11. Uçları doğrulamak
 
-FastAPI'nin yeni sürümleri (bu makinede 0.165) eklenen router'ları `app.routes` içinde açık rota olarak listelemez (`_IncludedRouter` nesnesi döner), bu yüzden "rotaları listele" ile doğrulama güvenilir değildir. Bunun yerine uçları `TestClient` ile **çağırın** (bu örnek çalıştırıldı, ayrıca `tests/test_ui_review.py::test_docs_verification_snippet`):
+Uçları `TestClient` ile **çağırarak** doğrulayın: FastAPI'nin yeni sürümleri (bu makinede 0.165) eklenen router'ları `app.routes` içinde açık rota yerine `_IncludedRouter` nesnesi olarak döner (bu örnek çalıştırıldı, ayrıca `tests/test_ui_review.py::test_docs_verification_snippet`):
 
 ```python
 from fastapi import APIRouter, Depends
@@ -371,5 +371,5 @@ mount_ui(app, stack, title="mt5 + ai", static_dir=UI_DIR, api_router=[
 
 - Sayfaları tek `static_dir` altında toplayın (`ui/index.html`, `ui/mt5.html`, `ui/ai.html` veya tek sayfada `#/mt5`, `#/ai` rotaları); menüye her stack için bir sekme koyun (`KUI.markNav` hash rotalarını da işaretler).
 - Router'lara çakışmasın diye önek verin (`APIRouter(prefix="/mt5")`).
-- Sınırlar: tek başlık, tek kimlik yapılandırması (`UI_*` değişkenleri iki stack için ortak), tek oturum; `/ui/api/status` yalnız `mount_ui`'ye verilen stack'i gösterir (iki stack'in araçları aynı `Stack` kaydındaysa ikisi de görünür). Ayrı başlık, ayrı izin listesi veya ayrı parola gerekiyorsa iki ayrı servis olarak yayınlayın. Ayar/sır depoları aynı `DATA_DIR`'i paylaşır: ayar ve sır adlarına stack öneki verin (`MT5_MAX_LOT`, `AI_LLM_API_KEY`).
+- İki stack için ortak olanlar: tek başlık, tek kimlik yapılandırması (`UI_*` değişkenleri), tek oturum; `/ui/api/status` `mount_ui`'ye verilen stack'i gösterir (iki stack'in araçları aynı `Stack` kaydındaysa ikisi de görünür). Ayrı başlık, izin listesi veya parola için iki ayrı servis olarak yayınlayın. Ayar/sır depoları aynı `DATA_DIR`'i paylaşır: ayar ve sır adlarına stack öneki verin (`MT5_MAX_LOT`, `AI_LLM_API_KEY`).
 

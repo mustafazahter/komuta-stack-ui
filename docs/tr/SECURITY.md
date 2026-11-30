@@ -12,7 +12,7 @@ Servis internete açıktır ve **linki bilen herkes** adrese ulaşabilir. Panel 
 
 ## İlk kurulum
 
-- Kurulum kodu: 12 karakter, `secrets.choice` ile (yaklaşık 60 bit), tek kullanımlık, süreç başına yeni; sabit zamanlı karşılaştırma; IP başına 15 dk'da 5 hata → 429; süreç toplamı 200 hata → 15 dk süreli kilit (423). Süresiz kilit yoktur; yeniden başlatma yeni kod üretir.
+- Kurulum kodu: 12 karakter, `secrets.choice` ile (yaklaşık 60 bit), tek kullanımlık, süreç başına yeni; sabit zamanlı karşılaştırma; IP başına 15 dk'da 5 hata → 429; süreç toplamı 200 hata → 15 dk süreli kilit (423). Kilit 15 dakika sonra kendiliğinden kalkar; yeniden başlatma yeni kod üretir.
 - `UI_SETUP_CODE` ile kendi kodunuzu verebilirsiniz (günlüğe yazılmaz).
 - Kurulum beklerken `/ui/setup` açılınca kod yeniden log'a yazılabilir (en sık `UI_SETUP_CODE_RELOG_SECONDS`, varsayılan 5 dk, süreç geneli). Bu, kodu günlüğe erişimi olanlara yeniden gösterir; yanıtlara/sayfaya asla girmez. Günlük erişimi olan herkes kurulumu yapabileceğinden kodu görünce hemen parolayı belirleyin; `UI_SETUP_CODE` kullanırsanız kod hiç log'lanmaz.
 - Parola: ≥ 10 karakter, yaygın/tekdüze parola reddi; `hashlib.scrypt(n=2^14, r=8, p=1, dklen=32)`, 16 bayt rastgele tuz; `DATA_DIR/ui-auth.json` izin 600, atomik yazım. Düz metin saklanmaz, log'lanmaz.
@@ -39,14 +39,14 @@ Varsayılan açık. Kapatmak: girişli oturum + mevcut parola + `KORUMAYI KAPAT`
 - **Ayarlar:** şema doğrulamalı; her değişiklik denetim kaydına (kim, ne zaman, eski, yeni) yazılır.
 - **Statik dosyalar:** yalnız `static_dir` içinden; `.` ile başlayan dosyalar ve dizin dışına çıkış reddedilir.
 
-## Bilinen sınırlar
+## Bilmekte fayda var
 
-- Kimlik token'ında `iat` yoksa kalan geçerlilik ≤ 10 dk olmalıdır (uzun ömürlü token reddedilir).
-- Oturum iptal listesi, hız sınırı sayaçları ve kurulum kilidi bellektedir (yeniden başlatmada sıfırlanır; oturum sürümü ise kalıcıdır).
-- Tek yönetici rolü; kullanıcı/rol ayrımı yok.
-- `DATA_DIR` diski şifrelenmez; yedekleri sır gibi koruyun.
+- `iat` taşımayan kimlik token'ı, kalan geçerliliği ≤ 10 dk ise kabul edilir (uzun ömürlü token reddedilir).
+- Oturum iptal listesi, hız sınırı sayaçları ve kurulum kilidi bir sonraki yeniden başlatmaya kadar bellekte durur; oturum sürümü ise kalıcıdır.
+- Giriş yapan herkes aynı yönetici rolünü alır; kimin girebileceğini `UI_ALLOWED_EMAILS` (komuta modu) veya parola ile belirleyin.
+- `DATA_DIR` içindeki dosyalar şifrelenmeden saklanır; dizini ve yedeklerini sır gibi koruyun.
 
 
 ## Oturum anahtarı
 
-`UI_SESSION_SECRET` verilmezse rastgele bir anahtar `DATA_DIR/ui-session.key` dosyasına (izin 600) yazılır ve yeniden başlatmalar ile sürüm geçişleri boyunca korunur; oturumlar düşmez. Parola değişince (veya anahtar silinince) tüm oturumlar geçersiz olur. Yazılabilir bir veri dizini yoksa anahtar süreç başına üretilir ve oturumlar yeniden başlatmada biter.
+`UI_SESSION_SECRET` verilmezse rastgele bir anahtar `DATA_DIR/ui-session.key` dosyasına (izin 600) yazılır ve yeniden başlatmalar ile sürüm geçişleri boyunca korunur; oturumlar düşmez. Parola değişince (veya anahtar silinince) tüm oturumlar geçersiz olur. Yazılabilir bir veri dizini yoksa anahtar süreç başına üretilir ve oturumlar yeniden başlatmada biter; kalıcı oturum için `UI_SESSION_SECRET` verin.

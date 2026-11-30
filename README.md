@@ -7,9 +7,11 @@
 **Optional, small and elegant admin panel (`/ui`) for Komuta stacks.**
 Komuta sign-in or password, a one-time setup code, CSRF, strict CSP, settings and write-only secret stores, a bridge-gate panel, a shared design language.
 
+[![Komuta Stack](https://img.shields.io/badge/Komuta-Stack-0A7EA4)](https://komuta.io/docs/stacks/stacks)
 [![Python 3.12](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
-[![needs komuta-stack-kit](https://img.shields.io/badge/needs-komuta--stack--kit-0A7EA4)](../stack-kit)
-[![zero build](https://img.shields.io/badge/build-none-success)](docs/UI.md)
+[![Needs komuta-stack-kit](https://img.shields.io/badge/needs-komuta--stack--kit-0A7EA4)](https://github.com/mustafazahter/komuta-stack-kit)
+[![Zero build](https://img.shields.io/badge/build-none-success)](docs/UI.md)
+[![Tests](https://img.shields.io/badge/tests-pytest-success)](tests/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 English · [Türkçe](README.tr.md) · [Guide](docs/UI.md) · [Security](docs/SECURITY.md) · [Migration](docs/MIGRATION.md)
@@ -18,7 +20,7 @@ English · [Türkçe](README.tr.md) · [Guide](docs/UI.md) · [Security](docs/SE
 
 ---
 
-The core library [`komuta-stack-kit`](../stack-kit) has no panel; add this package when you need one. `stack_ui` depends on `stack_kit` (not the reverse). There is no build step and no external requests (no CDN, no web fonts).
+The core library [`komuta-stack-kit`](https://github.com/mustafazahter/komuta-stack-kit) stays lean; add this package when you want a panel. `stack_ui` depends on `stack_kit` (one direction only). It needs no build step and makes no external requests (no CDN, no web fonts).
 
 ## Contents
 
@@ -35,7 +37,7 @@ The core library [`komuta-stack-kit`](../stack-kit) has no panel; add this packa
 |---|---|
 | 🔐 Auth | `komuta` (Komuta's `x-komuta-identity` ES256 JWT), `password` (one-time setup code + scrypt), `auto`, `off` (local only) |
 | 🛡️ Secure by default | closed without identity; CSRF, `Origin`, strict CSP, rate limits, constant-time comparisons |
-| 🧯 Protection switch | switched off with the password + `KORUMAYI KAPAT`, red banner while off; `UI_FORCE_PROTECTION=1` forbids it |
+| 🧯 Protection switch | switched off with the password + `KORUMAYI KAPAT`, red banner while off; `UI_FORCE_PROTECTION=1` keeps it always on |
 | 🔌 Bridge gate | `/bridge`, `/mcp`, `/hook` on/off, token and webhook secret shown once (the core's `BridgeGate`) |
 | 🗝️ Stores | settings (override env, audit record), write-only secrets (mode 600, `…son4`) |
 | 🎨 Design language | `komuta-ui.css` + `komuta-ui.js`: light/dark theme, platinum/steel blue, mobile bottom menu, accessibility |
@@ -79,7 +81,7 @@ Details and all environment variables: [docs/UI.md](docs/UI.md).
 scripts/sync-ui.sh ../ai-bot --skills                    # panel + the add-ui-page and configure-access skills
 ```
 
-Add `cryptography>=42` to the stack's `requirements.txt`. An existing skill that has diverged is not overwritten; the new version is left next to it as `SKILL.md.ui-new`.
+Add `cryptography>=42` to the stack's `requirements.txt`. An existing skill that has diverged is kept as it is; the new version is placed next to it as `SKILL.md.ui-new`.
 
 ## Tests
 
@@ -96,12 +98,12 @@ On the sign-in page press **Parolamı unuttum** ("I forgot my password", `/ui/re
 
 <details><summary><b>Why is the setup code in the log?</b></summary>
 
-So that whoever finds the link first cannot take over the panel: only someone who can see the service's log (your Komuta account) knows the code. The code is single-use and changes on every restart.
+So that the panel stays yours even if someone else finds the link first: only someone who can see the service's log (your Komuta account) knows the code. The code is single-use and changes on every restart.
 </details>
 
 <details><summary><b>Does the core kit work without this package?</b></summary>
 
-Yes. `stack_kit` knows nothing about the panel; the bridge gate can also be managed with the CLI (`python -m stack_kit gate ...`).
+Yes. `stack_kit` works independently of the panel; the bridge gate can also be managed with the CLI (`python -m stack_kit gate ...`).
 </details>
 
 ## License

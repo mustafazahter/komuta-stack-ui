@@ -7,9 +7,11 @@
 **Komuta stack'leri için isteğe bağlı, küçük ve şık yönetim paneli (`/ui`).**
 Komuta girişi veya parola, ilk kurulum kodu, CSRF, sıkı CSP, ayar ve yalnız-yazılır sır depoları, köprü kapısı paneli, ortak tasarım dili.
 
+[![Komuta Stack](https://img.shields.io/badge/Komuta-Stack-0A7EA4)](https://komuta.io/tr/docs/stacks/stacks)
 [![Python 3.12](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
-[![needs komuta-stack-kit](https://img.shields.io/badge/needs-komuta--stack--kit-0A7EA4)](../stack-kit)
-[![zero build](https://img.shields.io/badge/build-none-success)](docs/tr/UI.md)
+[![Needs komuta-stack-kit](https://img.shields.io/badge/needs-komuta--stack--kit-0A7EA4)](https://github.com/mustafazahter/komuta-stack-kit)
+[![Zero build](https://img.shields.io/badge/build-none-success)](docs/tr/UI.md)
+[![Tests](https://img.shields.io/badge/tests-pytest-success)](tests/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 [English](README.md) · Türkçe · [Kılavuz](docs/tr/UI.md) · [Güvenlik](docs/tr/SECURITY.md) · [Geçiş](docs/tr/MIGRATION.md)
@@ -18,7 +20,7 @@ Komuta girişi veya parola, ilk kurulum kodu, CSRF, sıkı CSP, ayar ve yalnız-
 
 ---
 
-Çekirdek kütüphane [`komuta-stack-kit`](../stack-kit) panelsizdir; panel gerekiyorsa bu paketi ekleyin. `stack_ui`, `stack_kit`'e bağımlıdır (tersi değil). Derleme adımı ve dış istek yoktur (CDN, yazı tipi yok).
+Çekirdek kütüphane [`komuta-stack-kit`](https://github.com/mustafazahter/komuta-stack-kit) yalın kalır; panel istediğinizde bu paketi ekleyin. `stack_ui`, `stack_kit`'e bağımlıdır (tek yönlü). Derleme adımı gerektirmez ve dışarıya istek atmaz (CDN, web yazı tipi kullanmaz).
 
 ## İçindekiler
 
@@ -35,7 +37,7 @@ Komuta girişi veya parola, ilk kurulum kodu, CSRF, sıkı CSP, ayar ve yalnız-
 |---|---|
 | 🔐 Kimlik | `komuta` (Komuta'nın `x-komuta-identity` ES256 JWT'si), `password` (ilk kurulum kodu + scrypt), `auto`, `off` (yalnız yerel) |
 | 🛡️ Güvenli varsayılan | kimlik yoksa kapalı; CSRF, `Origin`, sıkı CSP, hız sınırları, sabit zamanlı karşılaştırmalar |
-| 🧯 Koruma anahtarı | parola + `KORUMAYI KAPAT` ile kapatılır, kapalıyken kırmızı bant; `UI_FORCE_PROTECTION=1` yasaklar |
+| 🧯 Koruma anahtarı | parola + `KORUMAYI KAPAT` ile kapatılır, kapalıyken kırmızı bant; `UI_FORCE_PROTECTION=1` korumayı hep açık tutar |
 | 🔌 Köprü kapısı | `/bridge`, `/mcp`, `/hook` aç/kapat, token ve webhook sırrı bir kez gösterilir (çekirdekteki `BridgeGate`) |
 | 🗝️ Depolar | ayarlar (env'i ezer, denetim kaydı), yalnız-yazılır sırlar (izin 600, `…son4`) |
 | 🎨 Tasarım dili | `komuta-ui.css` + `komuta-ui.js`: açık/koyu tema, platin/çelik mavisi, mobil alt menü, erişilebilirlik |
@@ -79,7 +81,7 @@ Ayrıntı ve tüm ortam değişkenleri: [docs/tr/UI.md](docs/tr/UI.md).
 scripts/sync-ui.sh ../ai-bot --skills                    # panel + add-ui-page, configure-access skill'leri
 ```
 
-Stack'in `requirements.txt`'ine `cryptography>=42` ekleyin. Var olan ve farklılaşmış bir skill ezilmez; yeni sürüm `SKILL.md.ui-new` olarak yanına bırakılır.
+Stack'in `requirements.txt`'ine `cryptography>=42` ekleyin. Var olan ve farklılaşmış bir skill olduğu gibi korunur; yeni sürüm `SKILL.md.ui-new` olarak yanına konur.
 
 ## Test
 
@@ -96,12 +98,12 @@ Parolayı unuttunuz: giriş sayfasında **Parolamı unuttum**'a basın (`/ui/res
 
 <details><summary><b>Kurulum kodu neden günlükte?</b></summary>
 
-Linki ilk bulan kişinin paneli ele geçirmemesi için: kodu yalnız servisin günlüğünü görebilen (Komuta hesabınız) bilir. Kod tek kullanımlıktır ve her yeniden başlatmada değişir.
+Linki başkası önce bulsa bile panel sizde kalsın diye: kodu yalnız servisin günlüğünü görebilen (Komuta hesabınız) bilir. Kod tek kullanımlıktır ve her yeniden başlatmada değişir.
 </details>
 
 <details><summary><b>Çekirdek kit bu paket olmadan çalışır mı?</b></summary>
 
-Evet. `stack_kit` paneli hiç bilmez; köprü kapısı CLI ile de yönetilir (`python -m stack_kit gate ...`).
+Evet. `stack_kit` panelden bağımsız çalışır; köprü kapısı CLI ile de yönetilir (`python -m stack_kit gate ...`).
 </details>
 
 ## Lisans
